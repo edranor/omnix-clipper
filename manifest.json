@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "Omnix Clipper",
+  "version": "1.0",
+  "description": "Extracts images from Colnect and saves them cleanly.",
+  "permissions": [
+    "downloads"
+  ],
+  "host_permissions": [
+    "https://*.colnect.com/*",
+    "https://*.colnect.net/*"
+  ],
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://colnect.com/*"],
+      "js": ["content.js"],
+      "css": ["content.css"]
+    }
+  ]
+}
