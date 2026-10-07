@@ -1,27 +1,31 @@
 # Omnix Clipper
 
-Omnix Clipper is an optional, unofficial Chrome Extension designed to streamline the process of downloading reference images from Colnect for personal use in your local Omnix catalog.
+Omnix Clipper is a companion Chrome Extension designed to streamline the process of capturing reference images from Colnect, eBay, and auction websites across the web directly into your local Omnix catalog.
 
-## Why this exists
+## Features
 
-Colnect employs various UI techniques (such as lazy-loading, invisible click-intercepting overlays, and forceful `Content-Disposition` HTTP headers) that make manually saving images tedious and breaks most standard image downloading extensions. 
+### 1. In-Page HUD Buttons (Colnect & eBay)
+When browsing Colnect or eBay, two HUD action buttons float over each collectible photo:
+- **Blue Lightning Bolt (⚡)**: **Direct Clip to Omnix** — Instantly streams the photo directly into your active reference item in Omnix Desktop via the local HTTP API. No files saved to disk, no manual importing needed.
+- **Green Download Icon (📥)**: **Download for Bulk Import** — Downloads the uncompressed image to your Downloads folder formatted with the source ref (e.g. `colnect-1658-image.jpg` or `ebay-384918239101-s-l1600.jpg`) ready for Omnix's Bulk Image Importer.
 
-This extension injects a Heads-Up Display (HUD) download button directly over the images. When clicked, it intelligently extracts the Colnect Reference ID from the page, bypasses the server's HTTP headers, and silently saves the high-resolution image directly to your Downloads folder perfectly named (e.g., `colnect-1658-image.jpg`).
+### 2. Auto Resolution Upgrading
+- **eBay**: Preview and filmstrip thumbnails (such as `s-l300`, `s-l500`, or `s-l640`) are automatically upgraded to the full-size, uncompressed **`s-l1600`** photo uploaded by the seller.
+- **Colnect**: Thumbnail URLs (`/t/` and `/s/`) are automatically upgraded to full resolution (`/b/`).
+
+### 3. Universal Right-Click Menu (Any Website)
+On any other website (Delcampe, Spink, Heritage Auctions, Wikipedia, dealer sites):
+- Right-click any image $\rightarrow$ **Clip Image to Omnix (⚡)**: Directly injects the photo into your active Omnix reference item.
+- Right-click any image $\rightarrow$ **Download for Bulk Import (📥)**: Silently downloads the image named for Omnix bulk import.
 
 ## Installation
 
 1. Open Google Chrome and navigate to `chrome://extensions/`.
 2. Enable **Developer mode** using the toggle switch in the top right corner.
 3. Click the **Load unpacked** button in the top left.
-4. Select this directory (`omnix/tools/omnix-clipper`).
-5. Navigate to any Colnect item or list page, and blue `📥` buttons will automatically appear on the images.
-
-## Fragility & Maintenance
-
-**Disclaimer:** This is a fragile DOM-scraping utility. It relies on the specific HTML structure and URL patterns currently used by Colnect (e.g., looking for `<h2 class="item_header">`). 
-
-If Colnect updates their website design or changes their URL schema, this extension will likely stop working and will require the CSS selectors in `content.js` to be manually updated to match the new layout.
+4. Select the `omnix-clipper` directory (or click the reload icon if already loaded).
+5. Navigate to any Colnect or eBay page, or right-click any image on the web.
 
 ## Acceptable Use
 
-This tool is designed purely as a personal workflow assistant to automate the "Right Click -> Save As" process. It does not automate page navigation or mass-scrape the Colnect database. Please use it responsibly and in accordance with acceptable personal use policies.
+This tool is designed purely as a personal cataloging assistant to automate the "Right Click -> Save As" and import process. It does not automate page navigation or mass-scrape databases. Please use it responsibly and in accordance with acceptable personal use policies.

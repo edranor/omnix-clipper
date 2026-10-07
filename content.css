@@ -1,17 +1,20 @@
-.omnix-dl-btn {
+.omnix-btn-group {
     position: absolute;
-    bottom: 8px;
-    right: 8px;
-    background-color: #2196F3;
+    display: flex;
+    gap: 6px;
+    z-index: 2147483647 !important;
+    pointer-events: auto !important;
+    align-items: center;
+}
+
+.omnix-action-btn {
     color: white;
     border: 2px solid white;
     border-radius: 50%;
-    width: 36px;
-    height: 36px;
-    font-size: 18px;
+    width: 32px;
+    height: 32px;
+    font-size: 15px;
     cursor: pointer;
-    z-index: 2147483647 !important;
-    pointer-events: auto !important;
     box-shadow: 0 4px 6px rgba(0,0,0,0.3);
     display: flex;
     align-items: center;
@@ -20,12 +23,31 @@
     transition: transform 0.15s ease, background-color 0.15s ease;
 }
 
-.omnix-dl-btn:hover {
+.omnix-action-btn:hover {
     transform: scale(1.15);
-    background-color: #1976D2;
 }
 
-/* Ensure the button doesn't get obscured */
-.omnix-dl-btn:active {
+.omnix-action-btn:active {
     transform: scale(0.95);
+}
+
+.omnix-clip-btn {
+    background-color: #1e3a8a;
+    color: #facc15;
+}
+
+.omnix-clip-btn svg {
+    fill: #facc15;
+}
+
+.omnix-clip-btn:hover {
+    background-color: #172554;
+}
+
+.omnix-dl-btn {
+    background-color: #0f8a5f;
+}
+
+.omnix-dl-btn:hover {
+    background-color: #0b6848;
 }

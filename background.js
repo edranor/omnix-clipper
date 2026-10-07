@@ -1,12 +1,36 @@
+const OMNIX_API_URL = 'http://127.0.0.1:8765/api/clip-image';
 const pendingDownloads = new Map();
+
+chrome.runtime.onInstalled.addListener(() => {
+    chrome.contextMenus.create({
+        id: "omnix-clip-direct",
+        title: "Clip Image to Omnix (⚡)",
+        contexts: ["image"]
+    });
+    chrome.contextMenus.create({
+        id: "omnix-download-bulk",
+        title: "Download for Bulk Import (📥)",
+        contexts: ["image"]
+    });
+});
 
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
     // Only intercept downloads initiated by our extension
     if (item.byExtensionId === chrome.runtime.id) {
-        
         // Try to match the download by checking if the item URL contains the original filename
         for (const [originalName, forcedFilename] of pendingDownloads.entries()) {
-            if (item.url.includes(originalName)) {
+            let matched = item.url.includes(originalName);
+            if (!matched) {
+                try {
+                    matched = decodeURIComponent(item.url).includes(decodeURIComponent(originalName));
+                } catch (e) {}
+            }
+            if (!matched) {
+                try {
+                    matched = item.url.includes(encodeURIComponent(originalName));
+                } catch (e) {}
+            }
+            if (matched) {
                 suggest({ filename: forcedFilename, conflictAction: 'uniquify' });
                 pendingDownloads.delete(originalName);
                 return;
@@ -25,27 +49,235 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
     suggest();
 });
 
+async function blobToBase64(blob) {
+    const buffer = await blob.arrayBuffer();
+    let binary = '';
+    const bytes = new Uint8Array(buffer);
+    const len = bytes.byteLength;
+    for (let i = 0; i < len; i++) {
+        binary += String.fromCharCode(bytes[i]);
+    }
+    return btoa(binary);
+}
+
+async function tryClipToOmnix(imageUrl, filename, caption) {
+    // 1. Fetch image bytes directly in browser context (preserves session & cookies)
+    const imgRes = await fetch(imageUrl);
+    if (!imgRes.ok) {
+        throw new Error(`Failed to fetch image: ${imgRes.statusText}`);
+    }
+    const blob = await imgRes.blob();
+    const mimeType = blob.type || 'image/jpeg';
+    const base64Data = await blobToBase64(blob);
+    const dataUri = `data:${mimeType};base64,${base64Data}`;
+
+    // 2. Post to Omnix local API with a 3-second timeout
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
+
+    try {
+        const apiRes = await fetch(OMNIX_API_URL, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                imageBase64: dataUri,
+                imageUrl: imageUrl,
+                filename: filename,
+                caption: caption || 'Web clip'
+            }),
+            signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+
+        const json = await apiRes.json();
+        return { ok: apiRes.ok && json.success, data: json };
+    } catch (e) {
+        clearTimeout(timeoutId);
+        throw e;
+    }
+}
+
+function fallbackDownload(request, sendResponse) {
+    let filename = request.filename;
+    try {
+        filename = decodeURIComponent(filename);
+    } catch (e) {}
+    filename = (filename || '').replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, '').trim();
+    if (!filename) {
+        filename = 'download.jpg';
+    }
+    
+    // Extract the raw filename from the request URL to use as our matching key
+    const urlParts = request.url.split('/');
+    let originalName = urlParts[urlParts.length - 1].split('?')[0];
+    
+    pendingDownloads.set(originalName, filename);
+    
+    chrome.downloads.download({
+        url: request.url,
+        filename: filename,
+        saveAs: false
+    }, (downloadId) => {
+        if (chrome.runtime.lastError) {
+            console.error("Download failed:", chrome.runtime.lastError);
+            if (sendResponse) sendResponse({ success: false, error: chrome.runtime.lastError.message });
+        } else {
+            if (sendResponse) sendResponse({ success: true, mode: 'download', downloadId: downloadId });
+        }
+    });
+}
+
+async function getOmnixActiveItem() {
+    try {
+        const res = await fetch('http://127.0.0.1:8765/api/status');
+        if (res.ok) {
+            const data = await res.json();
+            return data.activeItem;
+        }
+    } catch (e) {}
+    return null;
+}
+
+// In-page messages from content scripts (Colnect and eBay HUD buttons)
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-    if (request.action === 'downloadImage') {
-        let filename = request.filename.replace(/[^a-zA-Z0-9_.-]/g, '');
-        
-        // Extract the raw filename from the request URL to use as our matching key
-        const urlParts = request.url.split('/');
-        let originalName = urlParts[urlParts.length - 1].split('?')[0];
-        
-        pendingDownloads.set(originalName, filename);
-        
-        chrome.downloads.download({
-            url: request.url,
-            saveAs: false
-        }, (downloadId) => {
-            if (chrome.runtime.lastError) {
-                console.error("Download failed:", chrome.runtime.lastError);
-                sendResponse({success: false, error: chrome.runtime.lastError.message});
+    let filename = request.filename;
+    try {
+        filename = decodeURIComponent(filename);
+    } catch (e) {}
+    filename = (filename || '').replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, '').trim();
+    if (!filename) {
+        filename = 'download.jpg';
+    }
+
+    if (request.action === 'clipToOmnix') {
+        tryClipToOmnix(request.url, filename, request.caption)
+            .then(({ ok, data }) => {
+                if (ok) {
+                    console.log('Successfully clipped image directly to Omnix:', data);
+                    const title = data.itemTitle ? `Clipped to ${data.itemTitle}` : 'Clipped to Omnix';
+                    if (chrome.notifications) {
+                        chrome.notifications.create({
+                            type: 'basic',
+                            iconUrl: 'icons/icon128.png',
+                            title: 'Omnix Clipper',
+                            message: title
+                        }, () => {});
+                    }
+                    sendResponse({
+                        success: true,
+                        itemTitle: data.itemTitle,
+                        itemId: data.itemId
+                    });
+                } else {
+                    const errorMsg = data?.error || 'No active item in Omnix';
+                    console.log('Omnix clip rejected:', errorMsg);
+                    sendResponse({
+                        success: false,
+                        error: errorMsg
+                    });
+                }
+            })
+            .catch(err => {
+                console.log('Omnix API unreachable:', err.message);
+                sendResponse({
+                    success: false,
+                    error: 'Omnix is not running or API is disabled'
+                });
+            });
+
+        return true;
+    } else if (request.action === 'downloadImage') {
+        fallbackDownload(request, sendResponse);
+        return true;
+    }
+});
+
+// Universal Right-Click Context Menu handler (works on any website)
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+    let imageUrl = info.srcUrl;
+    if (!imageUrl) return;
+
+    // Auto-upgrade eBay and Colnect resolution if right-clicked
+    if (imageUrl.includes('ebayimg.com')) {
+        imageUrl = imageUrl.replace(/\/s-l\d+\.(jpg|webp|png|jpeg)/i, '/s-l1600.jpg');
+    } else if (imageUrl.includes('colnect.')) {
+        imageUrl = imageUrl.replace(/\/t\//, '/b/').replace(/\/s\//, '/b/');
+    }
+
+    const activeItem = await getOmnixActiveItem();
+    let filename = '';
+
+    if (imageUrl.includes('ebayimg.com') || tab?.url?.includes('ebay.')) {
+        const m = tab?.url?.match(/\/itm\/(?:[^\/]+\/)?(\d{9,14})/);
+        const itemId = m ? m[1] : '';
+        const urlParts = imageUrl.split('/');
+        const rawName = urlParts[urlParts.length - 1].split('?')[0];
+        filename = itemId ? `ebay-${itemId}-${rawName}` : `ebay-${rawName}`;
+    } else if (imageUrl.includes('colnect.') || tab?.url?.includes('colnect.')) {
+        const m = tab?.url?.match(/\/([0-9]+)-/);
+        const ref = m ? m[1] : '';
+        const urlParts = imageUrl.split('/');
+        const rawName = urlParts[urlParts.length - 1].split('?')[0];
+        filename = ref ? `colnect-${ref}-${rawName}` : `colnect-${rawName}`;
+    } else if (activeItem) {
+        const code = activeItem.catalogCode || activeItem.id;
+        const urlParts = imageUrl.split('/');
+        const rawName = urlParts[urlParts.length - 1].split('?')[0] || 'image.jpg';
+        filename = `omnix-${code}-${rawName}`;
+    } else {
+        let domain = 'web';
+        try {
+            domain = new URL(tab?.url || imageUrl).hostname.replace('www.', '').split('.')[0];
+        } catch (e) {}
+        const urlParts = imageUrl.split('/');
+        const rawName = urlParts[urlParts.length - 1].split('?')[0] || 'image.jpg';
+        filename = `${domain}-${rawName}`;
+    }
+
+    if (info.menuItemId === 'omnix-clip-direct') {
+        try {
+            const { ok, data } = await tryClipToOmnix(imageUrl, filename, tab?.title);
+            if (ok) {
+                const title = data.itemTitle ? `Clipped to ${data.itemTitle}` : 'Clipped to Omnix';
+                if (chrome.notifications) {
+                    chrome.notifications.create({
+                        type: 'basic',
+                        iconUrl: 'icons/icon128.png',
+                        title: 'Omnix Clipper',
+                        message: title
+                    }, () => {});
+                }
             } else {
-                sendResponse({success: true, downloadId: downloadId});
+                const errorMsg = data?.error || 'No active item in Omnix';
+                if (chrome.notifications) {
+                    chrome.notifications.create({
+                        type: 'basic',
+                        iconUrl: 'icons/icon128.png',
+                        title: 'Omnix Clip Failed',
+                        message: errorMsg
+                    }, () => {});
+                }
+            }
+        } catch (err) {
+            if (chrome.notifications) {
+                chrome.notifications.create({
+                    type: 'basic',
+                    iconUrl: 'icons/icon128.png',
+                    title: 'Omnix Clip Failed',
+                    message: 'Omnix is not running or API is disabled'
+                }, () => {});
+            }
+        }
+    } else if (info.menuItemId === 'omnix-download-bulk') {
+        fallbackDownload({ url: imageUrl, filename: filename }, (res) => {
+            if (res && res.success && chrome.notifications) {
+                chrome.notifications.create({
+                    type: 'basic',
+                    iconUrl: 'icons/icon128.png',
+                    title: 'Omnix Clipper',
+                    message: `Downloaded: ${filename}`
+                }, () => {});
             }
         });
-        return true; 
     }
 });
