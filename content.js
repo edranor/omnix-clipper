@@ -158,7 +158,7 @@ function processEbayImage(el, src) {
 }
 
 function extractImagesAndInjectButtons() {
-    applyBulkDownloadSetting();
+    applySettings();
     const isColnect = window.location.hostname.includes('colnect');
     const isEbay = window.location.hostname.includes('ebay');
     if (!isColnect && !isEbay) return;
@@ -265,7 +265,7 @@ function extractImagesAndInjectButtons() {
             const rect = el.getBoundingClientRect();
             btnGroup.style.display = 'flex';
             btnGroup.style.position = 'absolute';
-            const groupWidth = (btnGroup.offsetWidth > 0) ? btnGroup.offsetWidth : (enableBulkDownload ? 74 : 36);
+            const groupWidth = (btnGroup.offsetWidth > 0) ? btnGroup.offsetWidth : ((enableDirectClip && enableBulkDownload) ? 74 : 36);
             btnGroup.style.left = (rect.right + window.scrollX - groupWidth) + 'px';
             btnGroup.style.top = (rect.bottom + window.scrollY - 36) + 'px';
         };
