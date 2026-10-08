@@ -189,11 +189,11 @@ function extractImagesAndInjectButtons() {
         const btnGroup = document.createElement('div');
         btnGroup.className = 'omnix-btn-group';
 
-        // 1. Direct clip to active item in Omnix (Lightning bolt)
+        // 1. Direct clip to Omnix (Lightning bolt)
         const btnClip = document.createElement('button');
         btnClip.innerHTML = LIGHTNING_SVG;
         btnClip.className = 'omnix-action-btn omnix-clip-btn';
-        btnClip.title = `Clip directly to active item in Omnix`;
+        btnClip.title = `Clip directly into Omnix`;
         btnClip.onclick = (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -210,13 +210,13 @@ function extractImagesAndInjectButtons() {
                     btnClip.title = `Clipped to ${response.itemTitle || 'Omnix'}!`;
                 } else {
                     btnClip.innerHTML = '❌';
-                    const errMsg = response?.error || 'Omnix not running or no active item';
+                    const errMsg = response?.error || 'Omnix not running or item not found';
                     btnClip.title = errMsg;
                     console.error('Omnix Clip error:', errMsg);
                 }
                 setTimeout(() => {
                     btnClip.innerHTML = LIGHTNING_SVG;
-                    btnClip.title = 'Clip directly to active item in Omnix';
+                    btnClip.title = 'Clip directly into Omnix';
                 }, 2500);
             });
         };

@@ -194,7 +194,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                         itemId: data.itemId
                     });
                 } else {
-                    const errorMsg = data?.error || 'No active item in Omnix';
+                    const errorMsg = data?.error || 'No matching or selected item in Omnix';
                     console.log('Omnix clip rejected:', errorMsg);
                     sendResponse({
                         success: false,
@@ -273,7 +273,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
                     }, () => {});
                 }
             } else {
-                const errorMsg = data?.error || 'No active item in Omnix';
+                const errorMsg = data?.error || 'No matching or selected item in Omnix';
                 if (chrome.notifications) {
                     chrome.notifications.create({
                         type: 'basic',
