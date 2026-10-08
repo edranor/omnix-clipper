@@ -1,17 +1,37 @@
 const OMNIX_API_URL = 'http://127.0.0.1:8765/api/clip-image';
 const pendingDownloads = new Map();
 
+function updateContextMenus() {
+    chrome.storage.sync.get({ enableBulkDownload: true }, (items) => {
+        chrome.contextMenus.removeAll(() => {
+            chrome.contextMenus.create({
+                id: "omnix-clip-direct",
+                title: "Clip Image to Omnix (⚡)",
+                contexts: ["image"]
+            });
+            if (items.enableBulkDownload) {
+                chrome.contextMenus.create({
+                    id: "omnix-download-bulk",
+                    title: "Download for Bulk Import (📥)",
+                    contexts: ["image"]
+                });
+            }
+        });
+    });
+}
+
 chrome.runtime.onInstalled.addListener(() => {
-    chrome.contextMenus.create({
-        id: "omnix-clip-direct",
-        title: "Clip Image to Omnix (⚡)",
-        contexts: ["image"]
-    });
-    chrome.contextMenus.create({
-        id: "omnix-download-bulk",
-        title: "Download for Bulk Import (📥)",
-        contexts: ["image"]
-    });
+    updateContextMenus();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+    updateContextMenus();
+});
+
+chrome.storage.onChanged.addListener((changes, areaName) => {
+    if (areaName === 'sync' && changes.enableBulkDownload !== undefined) {
+        updateContextMenus();
+    }
 });
 
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {

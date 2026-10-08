@@ -1,5 +1,27 @@
 const LIGHTNING_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="#facc15" style="display:block;pointer-events:none;"><path d="M13 2L3 14h7v8l11-12h-8l3-8z"/></svg>`;
 
+let enableBulkDownload = true;
+
+function applyBulkDownloadSetting() {
+    if (document.body) {
+        document.body.classList.toggle('omnix-no-bulk-download', !enableBulkDownload);
+    }
+}
+
+if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
+    chrome.storage.sync.get({ enableBulkDownload: true }, (items) => {
+        enableBulkDownload = items.enableBulkDownload !== false;
+        applyBulkDownloadSetting();
+    });
+
+    chrome.storage.onChanged.addListener((changes, areaName) => {
+        if (areaName === 'sync' && changes.enableBulkDownload !== undefined) {
+            enableBulkDownload = changes.enableBulkDownload.newValue !== false;
+            applyBulkDownloadSetting();
+        }
+    });
+}
+
 function extractImageSrc(el) {
     if (el.tagName === 'IMG') {
         return el.getAttribute('data-src') || el.getAttribute('data-original') || el.currentSrc || el.src;
@@ -128,6 +150,7 @@ function processEbayImage(el, src) {
 }
 
 function extractImagesAndInjectButtons() {
+    applyBulkDownloadSetting();
     const isColnect = window.location.hostname.includes('colnect');
     const isEbay = window.location.hostname.includes('ebay');
     if (!isColnect && !isEbay) return;
@@ -234,7 +257,8 @@ function extractImagesAndInjectButtons() {
             const rect = el.getBoundingClientRect();
             btnGroup.style.display = 'flex';
             btnGroup.style.position = 'absolute';
-            btnGroup.style.left = (rect.right + window.scrollX - 74) + 'px';
+            const groupWidth = (btnGroup.offsetWidth > 0) ? btnGroup.offsetWidth : (enableBulkDownload ? 74 : 36);
+            btnGroup.style.left = (rect.right + window.scrollX - groupWidth) + 'px';
             btnGroup.style.top = (rect.bottom + window.scrollY - 36) + 'px';
         };
 

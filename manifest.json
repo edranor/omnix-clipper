@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Omnix Clipper",
-  "version": "1.2",
+  "version": "1.3",
   "description": "Extracts images from Colnect, eBay, and the web, clipping directly into Omnix or saving for bulk import.",
   "permissions": [
     "downloads",
     "notifications",
-    "contextMenus"
+    "contextMenus",
+    "storage"
   ],
   "host_permissions": [
     "https://*.colnect.com/*",
@@ -34,7 +35,12 @@
       "48": "icons/icon48.png",
       "128": "icons/icon128.png"
     },
-    "default_title": "Omnix Clipper"
+    "default_title": "Omnix Clipper",
+    "default_popup": "popup.html"
+  },
+  "options_ui": {
+    "page": "popup.html",
+    "open_in_tab": false
   },
   "icons": {
     "16": "icons/icon16.png",

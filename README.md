@@ -16,7 +16,12 @@ When browsing Colnect or eBay, two HUD action buttons float over each collectibl
 ### 3. Universal Right-Click Menu (Any Website)
 On any other website (Delcampe, Spink, Heritage Auctions, Wikipedia, dealer sites):
 - Right-click any image $\rightarrow$ **Clip Image to Omnix (⚡)**: Directly injects the photo into your active Omnix reference item.
-- Right-click any image $\rightarrow$ **Download for Bulk Import (📥)**: Silently downloads the image named for Omnix bulk import.
+- Right-click any image $\rightarrow$ **Download for Bulk Import (📥)**: Silently downloads the image named for Omnix bulk import (if enabled).
+
+### 4. Extension Settings & Toolbar Popup
+Click the Omnix Clipper icon in your Chrome toolbar or go to Extension Options:
+- **Connection Status**: Real-time connection status to Omnix Desktop API (`127.0.0.1:8765`) and the current active item title.
+- **Bulk Import Download (📥) Toggle**: Turn the bulk download button and context menu item on or off. When disabled, only the direct clip button (⚡) is displayed on photos, keeping the interface minimal.
 
 ## Installation
 

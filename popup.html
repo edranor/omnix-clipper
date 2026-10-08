@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>Omnix Clipper</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      width: 300px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      font-size: 13px;
+      color: #1e293b;
+      background-color: #f8fafc;
+      padding: 14px;
+    }
+    .header {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid #e2e8f0;
+      margin-bottom: 12px;
+    }
+    .header img {
+      width: 28px;
+      height: 28px;
+    }
+    .header h1 {
+      font-size: 15px;
+      font-weight: 600;
+      color: #0f172a;
+    }
+    .status-card {
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 14px;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.04);
+    }
+    .status-indicator {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 500;
+      margin-bottom: 4px;
+    }
+    .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: #94a3b8;
+    }
+    .dot.connected { background: #22c55e; }
+    .dot.disconnected { background: #ef4444; }
+    .status-desc {
+      font-size: 12px;
+      color: #64748b;
+      word-break: break-word;
+    }
+    .setting-item {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 12px;
+      background: #ffffff;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 8px;
+    }
+    .setting-label {
+      flex: 1;
+    }
+    .setting-title {
+      font-weight: 500;
+      color: #1e293b;
+      margin-bottom: 2px;
+    }
+    .setting-desc {
+      font-size: 11px;
+      color: #64748b;
+      line-height: 1.3;
+    }
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 36px;
+      height: 20px;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background-color: #cbd5e1;
+      transition: .2s;
+      border-radius: 20px;
+    }
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 14px;
+      width: 14px;
+      left: 3px;
+      bottom: 3px;
+      background-color: white;
+      transition: .2s;
+      border-radius: 50%;
+    }
+    input:checked + .slider {
+      background-color: #0f8a5f;
+    }
+    input:checked + .slider:before {
+      transform: translateX(16px);
+    }
+    .footer {
+      margin-top: 12px;
+      text-align: center;
+      font-size: 11px;
+      color: #94a3b8;
+    }
+  </style>
+</head>
+<body>
+  <div class="header">
+    <img src="icons/icon48.png" alt="Omnix Logo">
+    <div>
+      <h1>Omnix Clipper</h1>
+    </div>
+  </div>
+
+  <div class="status-card">
+    <div class="status-indicator">
+      <span class="dot" id="statusDot"></span>
+      <span id="statusText">Checking Omnix...</span>
+    </div>
+    <div class="status-desc" id="statusDesc">Connecting to local API...</div>
+  </div>
+
+  <div class="setting-item">
+    <div class="setting-label">
+      <div class="setting-title">Bulk Import Download (📥)</div>
+      <div class="setting-desc">Show the download button on photos and in the right-click menu.</div>
+    </div>
+    <label class="switch">
+      <input type="checkbox" id="bulkDownloadToggle" checked>
+      <span class="slider"></span>
+    </label>
+  </div>
+
+  <div class="footer">Omnix Companion Extension</div>
+
+  <script src="popup.js"></script>
+</body>
+</html>
