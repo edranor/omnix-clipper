@@ -1,17 +1,55 @@
 document.addEventListener('DOMContentLoaded', () => {
-    const toggle = document.getElementById('bulkDownloadToggle');
+    const directClipToggle = document.getElementById('directClipToggle');
+    const bulkDownloadToggle = document.getElementById('bulkDownloadToggle');
+    const validationMsg = document.getElementById('validationMsg');
     const statusDot = document.getElementById('statusDot');
     const statusText = document.getElementById('statusText');
     const statusDesc = document.getElementById('statusDesc');
 
-    // Load saved settings (default: true)
-    chrome.storage.sync.get({ enableBulkDownload: true }, (items) => {
-        toggle.checked = items.enableBulkDownload;
+    let validationTimeout = null;
+
+    function showValidation() {
+        validationMsg.style.display = 'block';
+        clearTimeout(validationTimeout);
+        validationTimeout = setTimeout(() => {
+            validationMsg.style.display = 'none';
+        }, 3000);
+    }
+
+    // Load saved settings (default: both true)
+    chrome.storage.sync.get({ enableDirectClip: true, enableBulkDownload: true }, (items) => {
+        let direct = items.enableDirectClip !== false;
+        let bulk = items.enableBulkDownload !== false;
+
+        if (!direct && !bulk) {
+            direct = true;
+            chrome.storage.sync.set({ enableDirectClip: true });
+        }
+
+        directClipToggle.checked = direct;
+        bulkDownloadToggle.checked = bulk;
     });
 
-    // Save on toggle change
-    toggle.addEventListener('change', () => {
-        chrome.storage.sync.set({ enableBulkDownload: toggle.checked });
+    // Save on direct clip toggle change with validation
+    directClipToggle.addEventListener('change', () => {
+        if (!directClipToggle.checked && !bulkDownloadToggle.checked) {
+            directClipToggle.checked = true;
+            showValidation();
+            return;
+        }
+        validationMsg.style.display = 'none';
+        chrome.storage.sync.set({ enableDirectClip: directClipToggle.checked });
+    });
+
+    // Save on bulk download toggle change with validation
+    bulkDownloadToggle.addEventListener('change', () => {
+        if (!bulkDownloadToggle.checked && !directClipToggle.checked) {
+            bulkDownloadToggle.checked = true;
+            showValidation();
+            return;
+        }
+        validationMsg.style.display = 'none';
+        chrome.storage.sync.set({ enableBulkDownload: bulkDownloadToggle.checked });
     });
 
     // Check Omnix API connection status

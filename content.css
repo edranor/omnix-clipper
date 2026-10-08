@@ -52,6 +52,11 @@
     background-color: #0b6848;
 }
 
+body.omnix-no-direct-clip .omnix-clip-btn {
+    display: none !important;
+}
+
 body.omnix-no-bulk-download .omnix-dl-btn {
     display: none !important;
 }
+

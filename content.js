@@ -1,23 +1,31 @@
 const LIGHTNING_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="#facc15" style="display:block;pointer-events:none;"><path d="M13 2L3 14h7v8l11-12h-8l3-8z"/></svg>`;
 
+let enableDirectClip = true;
 let enableBulkDownload = true;
 
-function applyBulkDownloadSetting() {
+function applySettings() {
     if (document.body) {
+        document.body.classList.toggle('omnix-no-direct-clip', !enableDirectClip);
         document.body.classList.toggle('omnix-no-bulk-download', !enableBulkDownload);
     }
 }
 
 if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
-    chrome.storage.sync.get({ enableBulkDownload: true }, (items) => {
+    chrome.storage.sync.get({ enableDirectClip: true, enableBulkDownload: true }, (items) => {
+        enableDirectClip = items.enableDirectClip !== false;
         enableBulkDownload = items.enableBulkDownload !== false;
-        applyBulkDownloadSetting();
+        applySettings();
     });
 
     chrome.storage.onChanged.addListener((changes, areaName) => {
-        if (areaName === 'sync' && changes.enableBulkDownload !== undefined) {
-            enableBulkDownload = changes.enableBulkDownload.newValue !== false;
-            applyBulkDownloadSetting();
+        if (areaName === 'sync') {
+            if (changes.enableDirectClip !== undefined) {
+                enableDirectClip = changes.enableDirectClip.newValue !== false;
+            }
+            if (changes.enableBulkDownload !== undefined) {
+                enableBulkDownload = changes.enableBulkDownload.newValue !== false;
+            }
+            applySettings();
         }
     });
 }
