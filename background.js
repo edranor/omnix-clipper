@@ -178,7 +178,6 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         tryClipToOmnix(request.url, filename, request.caption)
             .then(({ ok, data }) => {
                 if (ok) {
-                    console.log('Successfully clipped image directly to Omnix:', data);
                     const title = data.itemTitle ? `Clipped to ${data.itemTitle}` : 'Clipped to Omnix';
                     if (chrome.notifications) {
                         chrome.notifications.create({
@@ -195,7 +194,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                     });
                 } else {
                     const errorMsg = data?.error || 'No matching or selected item in Omnix';
-                    console.log('Omnix clip rejected:', errorMsg);
+                    console.error('Omnix clip rejected:', errorMsg);
                     sendResponse({
                         success: false,
                         error: errorMsg
@@ -203,7 +202,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                 }
             })
             .catch(err => {
-                console.log('Omnix API unreachable:', err.message);
+                console.error('Omnix API unreachable:', err.message);
                 sendResponse({
                     success: false,
                     error: 'Omnix is not running or API is disabled'
