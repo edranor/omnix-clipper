@@ -86,8 +86,14 @@ async function blobToBase64(blob) {
 }
 
 async function tryClipToOmnix(imageUrl, filename, caption) {
+    if (!imageUrl) throw new Error("No image URL provided");
+    let resolvedUrl = imageUrl;
+    if (resolvedUrl.startsWith('//')) {
+        resolvedUrl = 'https:' + resolvedUrl;
+    }
+
     // 1. Fetch image bytes directly in browser context (preserves session & cookies)
-    const imgRes = await fetch(imageUrl);
+    const imgRes = await fetch(resolvedUrl);
     if (!imgRes.ok) {
         throw new Error(`Failed to fetch image: ${imgRes.statusText}`);
     }
@@ -106,7 +112,7 @@ async function tryClipToOmnix(imageUrl, filename, caption) {
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 imageBase64: dataUri,
-                imageUrl: imageUrl,
+                imageUrl: resolvedUrl,
                 filename: filename,
                 caption: caption || 'Web clip'
             }),
@@ -257,6 +263,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
         const rawName = urlParts[urlParts.length - 1].split('?')[0] || 'image.jpg';
         filename = `${domain}-${rawName}`;
     }
+    filename = filename.replace(/\s+/g, '-').replace(/-+/g, '-');
 
     if (info.menuItemId === 'omnix-clip-direct') {
         try {

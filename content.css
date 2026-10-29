@@ -10,16 +10,24 @@
 .omnix-action-btn {
     color: white;
     border: 2px solid white;
-    border-radius: 50%;
-    width: 32px;
-    height: 32px;
+    border-radius: 50% !important;
+    width: 32px !important;
+    height: 32px !important;
+    min-width: 32px !important;
+    min-height: 32px !important;
+    max-width: 32px !important;
+    max-height: 32px !important;
+    box-sizing: border-box !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    line-height: 1 !important;
     font-size: 15px;
     cursor: pointer;
     box-shadow: 0 4px 6px rgba(0,0,0,0.3);
-    display: flex;
+    display: flex !important;
     align-items: center;
     justify-content: center;
-    padding: 0;
+    user-select: none;
     transition: transform 0.15s ease, background-color 0.15s ease;
 }
 

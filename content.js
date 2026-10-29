@@ -31,17 +31,161 @@ if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
 }
 
 function extractImageSrc(el) {
+    let src = null;
     if (el.tagName === 'IMG') {
-        return el.getAttribute('data-src') || el.getAttribute('data-original') || el.currentSrc || el.src;
+        const dataSrc = el.getAttribute('data-src') || 
+                        el.getAttribute('data-original') || 
+                        el.getAttribute('data-lazy-src') ||
+                        el.getAttribute('data-zoom-image') ||
+                        el.getAttribute('data-large-img');
+        const currentSrc = el.currentSrc || el.src;
+        if (dataSrc) {
+            src = dataSrc;
+        } else if (currentSrc && !currentSrc.includes('spacer.gif') && !currentSrc.startsWith('data:image/gif;base64')) {
+            src = currentSrc;
+        } else {
+            const rawSrc = el.getAttribute('src');
+            if (rawSrc && !rawSrc.includes('spacer.gif') && !rawSrc.startsWith('data:image/gif;base64')) {
+                src = rawSrc;
+            }
+        }
+    } else {
+        src = el.getAttribute('data-src') || el.getAttribute('data-original');
+        if (!src) {
+            const bg = window.getComputedStyle(el).backgroundImage;
+            if (bg && bg !== 'none') {
+                const matchBg = bg.match(/url\(["']?(.+?)["']?\)/);
+                if (matchBg) src = matchBg[1];
+            }
+        }
     }
-    const dataSrc = el.getAttribute('data-src') || el.getAttribute('data-original');
-    if (dataSrc) return dataSrc;
-    const bg = window.getComputedStyle(el).backgroundImage;
-    if (bg && bg !== 'none') {
-        const matchBg = bg.match(/url\("?(.+?)"?\)/);
-        if (matchBg) return matchBg[1];
+
+    if (!src) return null;
+    try {
+        return new URL(src, window.location.href).href;
+    } catch (e) {
+        return src;
     }
-    return null;
+}
+
+function extractCaption(el) {
+    // 1. Check alt or title on the image itself
+    const alt = (el.getAttribute('alt') || el.getAttribute('title') || '').trim();
+    if (alt && !/^(image|photo|picture|img|spacer|blank|\d+)$/i.test(alt) && alt.length > 2) {
+        return alt;
+    }
+
+    // 2. Search container for item / product titles
+    const container = el.closest('.product, [class*="product"], .item, [class*="item"], .inner_image, figure, tr, li, article');
+    if (container) {
+        const titleEl = container.querySelector('.inner_title, [class*="title"], [class*="name"], h1, h2, h3, h4, b');
+        if (titleEl) {
+            const text = titleEl.textContent.trim();
+            if (text && text.length > 2 && text.length < 200) {
+                return text;
+            }
+        }
+        if (container.parentElement) {
+            const parentTitleEl = container.parentElement.querySelector('.inner_title, [class*="title"], [class*="name"], h1, h2, h3, h4, b');
+            if (parentTitleEl) {
+                const text = parentTitleEl.textContent.trim();
+                if (text && text.length > 2 && text.length < 200) {
+                    return text;
+                }
+            }
+        }
+    }
+
+    // 3. Fallback to main page h1
+    const h1 = document.querySelector('h1');
+    if (h1 && h1.textContent.trim().length > 2 && h1.textContent.trim().length < 200) {
+        return h1.textContent.trim();
+    }
+
+    // 4. Fallback to document title
+    if (document.title && document.title.length > 2) {
+        return document.title.split(/[-|–—]/)[0].trim();
+    }
+
+    return '';
+}
+
+function processGenericImage(el, src) {
+    if (!src) return null;
+    const lowerSrc = src.toLowerCase();
+
+    // Skip tracking pixels, analytics, and placeholders
+    if (lowerSrc.includes('facebook.com') ||
+        lowerSrc.includes('doubleclick') ||
+        lowerSrc.includes('google-analytics') ||
+        lowerSrc.includes('spacer.gif') ||
+        lowerSrc.includes('pixel') ||
+        lowerSrc.includes('blank.gif') ||
+        lowerSrc.includes('1x1') ||
+        lowerSrc.startsWith('data:image/gif') ||
+        lowerSrc.startsWith('data:image/svg')) {
+        return null;
+    }
+
+    // Skip logos, header banners, and UI icons
+    if (lowerSrc.includes('logo') ||
+        lowerSrc.includes('/icons/') ||
+        lowerSrc.includes('favicon') ||
+        lowerSrc.includes('avatar') ||
+        lowerSrc.includes('button')) {
+        return null;
+    }
+
+    // Upgrade resolution if parent is an <a> tag linking to an image file or zoom data is present
+    let highResUrl = src;
+    const parentLink = el.closest('a');
+    if (parentLink && parentLink.href && /\.(jpe?g|png|webp)($|\?)/i.test(parentLink.href)) {
+        highResUrl = parentLink.href;
+    } else {
+        const zoom = el.getAttribute('data-zoom-image') || el.getAttribute('data-large-img') || el.getAttribute('data-full-url');
+        if (zoom) {
+            try {
+                highResUrl = new URL(zoom, window.location.href).href;
+            } catch (e) {}
+        }
+    }
+
+    const caption = extractCaption(el) || 'Web item';
+
+    let domain = 'web';
+    try {
+        domain = window.location.hostname.replace(/^www\./, '').split('.')[0];
+    } catch (e) {}
+
+    const urlParts = highResUrl.split('/');
+    let rawFilename = urlParts[urlParts.length - 1].split('?')[0];
+    try {
+        rawFilename = decodeURIComponent(rawFilename);
+    } catch (e) {}
+
+    // Ensure rawFilename has an image extension
+    if (!/\.(jpe?g|png|webp|gif)$/i.test(rawFilename)) {
+        rawFilename = rawFilename ? `${rawFilename}.jpg` : 'image.jpg';
+    }
+
+    // Build filename: domain-[captionSlug-]rawFilename
+    let filename = '';
+    const cleanCaption = caption.replace(/[^a-zA-Z0-9\s-]/g, '').trim();
+    const captionWords = cleanCaption.split(/\s+/).filter(w => w.length > 0);
+    const firstWord = captionWords[0] ? captionWords[0].toLowerCase() : '';
+
+    if (firstWord && !rawFilename.toLowerCase().includes(firstWord)) {
+        const captionSlug = captionWords.slice(0, 5).join('-');
+        filename = `${domain}-${captionSlug}-${rawFilename}`;
+    } else {
+        filename = `${domain}-${rawFilename}`;
+    }
+
+    // Clean whitespace and sanitize filename for filesystem
+    filename = filename.replace(/\s+/g, '-').replace(/-+/g, '-');
+    filename = filename.replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, '').trim();
+
+    return { highResUrl, filename, caption };
 }
 
 function processColnectImage(el, src) {
@@ -159,9 +303,9 @@ function processEbayImage(el, src) {
 
 function extractImagesAndInjectButtons() {
     applySettings();
-    const isColnect = window.location.hostname.includes('colnect');
-    const isEbay = window.location.hostname.includes('ebay');
-    if (!isColnect && !isEbay) return;
+    const hostname = window.location.hostname;
+    const isColnect = hostname.includes('colnect');
+    const isEbay = hostname.includes('ebay');
 
     const elements = document.querySelectorAll('img, [data-src], [data-original]');
 
@@ -176,12 +320,17 @@ function extractImagesAndInjectButtons() {
             itemData = processColnectImage(el, src);
         } else if (isEbay && src.includes('ebayimg.com')) {
             itemData = processEbayImage(el, src);
+        } else if (!isColnect && !isEbay) {
+            itemData = processGenericImage(el, src);
         }
 
         if (!itemData) return;
 
         // Skip tiny images
-        if (el.tagName === 'IMG' && el.width < 50 && el.height < 50 && el.width > 0) return;
+        const rect = el.getBoundingClientRect();
+        const width = el.naturalWidth || el.width || rect.width;
+        const height = el.naturalHeight || el.height || rect.height;
+        if (width > 0 && width < 50 && height > 0 && height < 50) return;
 
         el.setAttribute('data-omnix-injected', 'true');
         const { highResUrl, filename, caption } = itemData;
@@ -257,21 +406,44 @@ function extractImagesAndInjectButtons() {
         document.body.appendChild(btnGroup);
 
         const updatePosition = () => {
-            if (!document.body.contains(el) || el.width === 0 || el.height === 0) {
+            if (!document.body.contains(el)) {
                 btnGroup.style.display = 'none';
                 return;
             }
 
-            const rect = el.getBoundingClientRect();
+            const currentRect = el.getBoundingClientRect();
+            if (currentRect.width === 0 || currentRect.height === 0) {
+                btnGroup.style.display = 'none';
+                return;
+            }
+
+            const style = window.getComputedStyle(el);
+            if (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0') {
+                btnGroup.style.display = 'none';
+                return;
+            }
+
             btnGroup.style.display = 'flex';
             btnGroup.style.position = 'absolute';
             const groupWidth = (btnGroup.offsetWidth > 0) ? btnGroup.offsetWidth : ((enableDirectClip && enableBulkDownload) ? 74 : 36);
-            btnGroup.style.left = (rect.right + window.scrollX - groupWidth) + 'px';
-            btnGroup.style.top = (rect.bottom + window.scrollY - 36) + 'px';
+
+            const scrollX = window.scrollX || window.pageXOffset || document.documentElement.scrollLeft || 0;
+            const scrollY = window.scrollY || window.pageYOffset || document.documentElement.scrollTop || 0;
+
+            const bodyStyle = window.getComputedStyle(document.body);
+            if (bodyStyle.position !== 'static') {
+                const bodyRect = document.body.getBoundingClientRect();
+                btnGroup.style.left = Math.max(currentRect.left - bodyRect.left + 4, currentRect.right - bodyRect.left - groupWidth - 4) + 'px';
+                btnGroup.style.top = Math.max(currentRect.top - bodyRect.top + 4, currentRect.bottom - bodyRect.top - 36) + 'px';
+            } else {
+                btnGroup.style.left = Math.max(currentRect.left + scrollX + 4, currentRect.right + scrollX - groupWidth - 4) + 'px';
+                btnGroup.style.top = Math.max(currentRect.top + scrollY + 4, currentRect.bottom + scrollY - 36) + 'px';
+            }
         };
 
         updatePosition();
         window.addEventListener('resize', updatePosition);
+        window.addEventListener('scroll', updatePosition, { passive: true });
         setInterval(updatePosition, 1000);
     });
 }
