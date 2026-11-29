@@ -1,0 +1,15 @@
+# OS files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# IDE / editor files
+.idea/
+.vscode/
+*.swp
+*.swo
+
+# Chrome extension packaging / keys
+*.pem
+*.crx
+*.zip

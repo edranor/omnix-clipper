@@ -1,6 +1,6 @@
 # Omnix Clipper
 
-Omnix Clipper is an optional, unofficial Chrome Extension designed to streamline the process of downloading reference images from Colnect for personal use in your local Omnix catalog.
+Omnix Clipper is an optional, unofficial Chrome Extension designed to streamline the process of downloading reference images from Colnect for personal use. It was originally built for use with a local Omnix catalog, but works standalone.
 
 ## Why this exists
 
@@ -10,11 +10,12 @@ This extension injects a Heads-Up Display (HUD) download button directly over th
 
 ## Installation
 
-1. Open Google Chrome and navigate to `chrome://extensions/`.
-2. Enable **Developer mode** using the toggle switch in the top right corner.
-3. Click the **Load unpacked** button in the top left.
-4. Select this directory (`omnix/tools/omnix-clipper`).
-5. Navigate to any Colnect item or list page, and blue `📥` buttons will automatically appear on the images.
+1. Clone or download this repository.
+2. Open Google Chrome and navigate to `chrome://extensions/`.
+3. Enable **Developer mode** using the toggle switch in the top right corner.
+4. Click the **Load unpacked** button in the top left.
+5. Select the cloned `omnix-clipper` directory.
+6. Navigate to any Colnect item or list page, and blue `📥` buttons will automatically appear on the images.
 
 ## Fragility & Maintenance
 

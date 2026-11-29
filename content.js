@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Robert Scott
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 function extractImagesAndInjectButtons() {
     const elements = document.querySelectorAll('img, [data-src], [data-original]');
     
@@ -27,7 +30,6 @@ function extractImagesAndInjectButtons() {
             if (src.includes('/ui/') || src.includes('icon')) return;
             
             el.setAttribute('data-omnix-injected', 'true');
-            console.log("Omnix Clipper found image:", src);
             
             let highResUrl = src;
             if (highResUrl.includes('/t/')) {
@@ -37,13 +39,6 @@ function extractImagesAndInjectButtons() {
             }
             if (highResUrl.startsWith('//')) {
                 highResUrl = 'https:' + highResUrl;
-            }
-            
-            // Extract Colnect internal ID from URL (e.g. "403563")
-            let internalId = 'unknown';
-            const matchColnect = src.match(/\/([a-zA-Z0-9_-]+)(_n)?\.jpg/i) || src.match(/colnect_([a-zA-Z0-9_-]+)/i);
-            if (matchColnect) {
-                internalId = matchColnect[1].replace(/_1$/, '');
             }
 
             // Attempt to find the colnect-ref from the item header link (List Page)

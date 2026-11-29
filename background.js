@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Robert Scott
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 const pendingDownloads = new Map();
 
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
