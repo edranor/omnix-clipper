@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Robert Scott
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 document.addEventListener('DOMContentLoaded', () => {
     const directClipToggle = document.getElementById('directClipToggle');
     const bulkDownloadToggle = document.getElementById('bulkDownloadToggle');

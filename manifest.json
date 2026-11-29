@@ -10,19 +10,6 @@
     "storage"
   ],
   "host_permissions": [
-    "https://*.colnect.com/*",
-    "https://*.colnect.net/*",
-    "*://*.ebay.com/*",
-    "*://*.ebay.co.uk/*",
-    "*://*.ebay.de/*",
-    "*://*.ebay.fr/*",
-    "*://*.ebay.it/*",
-    "*://*.ebay.es/*",
-    "*://*.ebay.ca/*",
-    "*://*.ebay.com.au/*",
-    "https://*.ebayimg.com/*",
-    "http://127.0.0.1/*",
-    "http://localhost/*",
     "<all_urls>"
   ],
   "background": {
