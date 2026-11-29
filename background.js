@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Robert Scott
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 const OMNIX_API_URL = 'http://127.0.0.1:8765/api/clip-image';
 const pendingDownloads = new Map();
 

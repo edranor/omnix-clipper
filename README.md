@@ -25,11 +25,12 @@ Click the Omnix Clipper icon in your Chrome toolbar or go to Extension Options:
 
 ## Installation
 
-1. Open Google Chrome and navigate to `chrome://extensions/`.
-2. Enable **Developer mode** using the toggle switch in the top right corner.
-3. Click the **Load unpacked** button in the top left.
-4. Select the `omnix-clipper` directory (or click the reload icon if already loaded).
-5. Navigate to any Colnect or eBay page, or right-click any image on the web.
+1. Clone or download this repository.
+2. Open Google Chrome and navigate to `chrome://extensions/`.
+3. Enable **Developer mode** using the toggle switch in the top right corner.
+4. Click the **Load unpacked** button in the top left.
+5. Select the `omnix-clipper` directory (or click the reload icon if already loaded).
+6. Navigate to any Colnect or eBay page, or right-click any image on the web.
 
 ## Acceptable Use
 
