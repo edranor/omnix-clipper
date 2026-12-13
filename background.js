@@ -4,6 +4,19 @@
 const OMNIX_API_URL = 'http://127.0.0.1:8765/api/clip-image';
 const pendingDownloads = new Map();
 
+function extractColnectItemIdFromUrl(url) {
+    if (!url) return null;
+    if (/\/list(?:\/|$|\?|#)/i.test(url)) return null;
+    const itemMatch = url.match(
+        /\/(?:coin|stamp|banknote|medal|token|postcard|comic|phonecard|bottlecap|beer_coaster|tea_bag|sugar_packet|ticket|trading_card|item)\/(\d+)(?:[-/?#]|$)/i
+    );
+    if (itemMatch) return itemMatch[1];
+    const genericMatch = url.match(
+        /\/[a-z]{2}(?:-[a-z]{2})?\/[a-z_]+\/(?!list\b|country\b|countries\b|series\b|year\b|years\b|catalog\b|theme\b|themes\b|currency\b|currencies\b|composition\b|distribution\b)[a-z_]+\/(\d+)(?:[-/?#]|$)/i
+    );
+    return genericMatch ? genericMatch[1] : null;
+}
+
 function updateContextMenus() {
     chrome.storage.sync.get({ enableDirectClip: true, enableBulkDownload: true }, (items) => {
         const direct = items.enableDirectClip !== false;
@@ -131,32 +144,87 @@ async function tryClipToOmnix(imageUrl, filename, caption) {
     }
 }
 
-function fallbackDownload(request, sendResponse) {
-    let filename = request.filename;
+function sanitizeDownloadFilename(rawName, mimeType) {
+    let filename = rawName || '';
     try {
         filename = decodeURIComponent(filename);
     } catch (e) {}
-    filename = (filename || '').replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, '').trim();
+    filename = filename.replace(/[\\/:*?"<>|\x00-\x1f\x7f]/g, '').replace(/^\.+/, '').trim();
     if (!filename) {
-        filename = 'download.jpg';
+        filename = 'download';
     }
-    
-    // Extract the raw filename from the request URL to use as our matching key
-    const urlParts = request.url.split('/');
-    let originalName = urlParts[urlParts.length - 1].split('?')[0];
-    
-    pendingDownloads.set(originalName, filename);
-    
+    if (!/\.(jpe?g|png|webp|gif)$/i.test(filename)) {
+        let ext = '.jpg';
+        if (mimeType && mimeType.includes('png')) ext = '.png';
+        else if (mimeType && mimeType.includes('webp')) ext = '.webp';
+        else if (mimeType && mimeType.includes('gif')) ext = '.gif';
+        filename = `${filename}${ext}`;
+    }
+    return filename;
+}
+
+async function fetchImageBlobWithFallback(primaryUrl, fallbackUrl) {
+    const candidates = [primaryUrl, fallbackUrl]
+        .filter(Boolean)
+        .map((u) => (u.startsWith('//') ? 'https:' + u : u));
+
+    let lastErr = null;
+    for (const url of candidates) {
+        try {
+            const res = await fetch(url, { credentials: 'include' });
+            if (res.ok) {
+                const blob = await res.blob();
+                if (blob && blob.size > 0) {
+                    return { blob, resolvedUrl: url };
+                }
+            }
+            lastErr = new Error(`HTTP ${res.status} for ${url}`);
+        } catch (e) {
+            lastErr = e;
+        }
+    }
+    throw lastErr || new Error('Failed to fetch image');
+}
+
+async function fallbackDownload(request, sendResponse) {
+    let downloadUrl = request.url;
+    if (downloadUrl && downloadUrl.startsWith('//')) {
+        downloadUrl = 'https:' + downloadUrl;
+    }
+
+    let filename = sanitizeDownloadFilename(request.filename, null);
+    let dataUri = null;
+
+    try {
+        const { blob } = await fetchImageBlobWithFallback(downloadUrl, request.fallbackUrl);
+        const mimeType = blob.type || 'image/jpeg';
+        filename = sanitizeDownloadFilename(request.filename, mimeType);
+        const base64Data = await blobToBase64(blob);
+        dataUri = `data:${mimeType};base64,${base64Data}`;
+    } catch (e) {
+        console.warn('Omnix Clipper fetch-before-download failed, falling back to direct URL:', e?.message || e);
+    }
+
+    const finalUrl = dataUri || downloadUrl;
+    if (!dataUri && downloadUrl) {
+        const urlParts = downloadUrl.split('/');
+        const originalName = urlParts[urlParts.length - 1].split('?')[0];
+        if (originalName) {
+            pendingDownloads.set(originalName, filename);
+        }
+    }
+
     chrome.downloads.download({
-        url: request.url,
+        url: finalUrl,
         filename: filename,
+        conflictAction: 'uniquify',
         saveAs: false
     }, (downloadId) => {
         if (chrome.runtime.lastError) {
             console.error("Download failed:", chrome.runtime.lastError);
             if (sendResponse) sendResponse({ success: false, error: chrome.runtime.lastError.message });
         } else {
-            if (sendResponse) sendResponse({ success: true, mode: 'download', downloadId: downloadId });
+            if (sendResponse) sendResponse({ success: true, mode: 'download', downloadId: downloadId, filename: filename });
         }
     });
 }
@@ -247,8 +315,7 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
         const rawName = urlParts[urlParts.length - 1].split('?')[0];
         filename = itemId ? `ebay-${itemId}-${rawName}` : `ebay-${rawName}`;
     } else if (imageUrl.includes('colnect.') || tab?.url?.includes('colnect.')) {
-        const m = tab?.url?.match(/\/([0-9]+)-/);
-        const ref = m ? m[1] : '';
+        const ref = extractColnectItemIdFromUrl(info.linkUrl) || extractColnectItemIdFromUrl(tab?.url) || '';
         const urlParts = imageUrl.split('/');
         const rawName = urlParts[urlParts.length - 1].split('?')[0];
         filename = ref ? `colnect-${ref}-${rawName}` : `colnect-${rawName}`;

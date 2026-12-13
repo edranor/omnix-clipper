@@ -191,6 +191,83 @@ function processGenericImage(el, src) {
     return { highResUrl, filename, caption };
 }
 
+function extractColnectItemIdFromUrl(url) {
+    if (!url) return null;
+    // Exclude list/filter URLs like /en/coins/list/country/38-Canada/year/1967
+    if (/\/list(?:\/|$|\?|#)/i.test(url)) return null;
+    const itemMatch = url.match(
+        /\/(?:coin|stamp|banknote|medal|token|postcard|comic|phonecard|bottlecap|beer_coaster|tea_bag|sugar_packet|ticket|trading_card|item)\/(\d+)(?:[-/?#]|$)/i
+    );
+    if (itemMatch) return itemMatch[1];
+    const genericMatch = url.match(
+        /\/[a-z]{2}(?:-[a-z]{2})?\/[a-z_]+\/(?!list\b|country\b|countries\b|series\b|year\b|years\b|catalog\b|theme\b|themes\b|currency\b|currencies\b|composition\b|distribution\b)[a-z_]+\/(\d+)(?:[-/?#]|$)/i
+    );
+    return genericMatch ? genericMatch[1] : null;
+}
+
+function extractColnectRefFromElement(el) {
+    // 1. Direct enclosing <a> tag around the image (most reliable on Colnect list & gallery pages)
+    const directLink = el.closest && el.closest('a[href]');
+    if (directLink) {
+        const ref = extractColnectItemIdFromUrl(directLink.getAttribute('href'));
+        if (ref) return ref;
+    }
+
+    // 2. Walk up ancestors within the single item card; stop if we hit a multi-item container
+    let current = el.parentElement;
+    while (current && current !== document.body) {
+        const attrRef =
+            current.getAttribute('data-xid') ||
+            current.getAttribute('data-iid') ||
+            current.getAttribute('data-item-id');
+        if (attrRef && /^\d+$/.test(attrRef.trim())) {
+            return attrRef.trim();
+        }
+
+        const itemRefs = new Set();
+        const iboxes = current.querySelectorAll('.ibox[data-xid], [data-xid], [data-iid]');
+        iboxes.forEach((box) => {
+            const v = (box.getAttribute('data-xid') || box.getAttribute('data-iid') || '').trim();
+            if (/^\d+$/.test(v)) itemRefs.add(v);
+        });
+        if (itemRefs.size === 1) {
+            return itemRefs.values().next().value;
+        }
+        if (itemRefs.size > 1) {
+            break;
+        }
+
+        const links = current.querySelectorAll('a[href]');
+        links.forEach((a) => {
+            const ref = extractColnectItemIdFromUrl(a.getAttribute('href'));
+            if (ref) itemRefs.add(ref);
+        });
+        if (itemRefs.size === 1) {
+            return itemRefs.values().next().value;
+        }
+        if (itemRefs.size > 1) {
+            break;
+        }
+
+        current = current.parentElement;
+    }
+
+    // 3. Single-item detail page URL (never matches /list/ URLs)
+    const urlRef = extractColnectItemIdFromUrl(window.location.href);
+    if (urlRef) return urlRef;
+
+    // 4. Last resort on single-item pages: sole .ibox[data-xid] on the page
+    if (!/\/list(?:\/|$|\?|#)/i.test(window.location.href)) {
+        const allIboxes = document.querySelectorAll('.ibox[data-xid]');
+        if (allIboxes.length === 1) {
+            const v = (allIboxes[0].getAttribute('data-xid') || '').trim();
+            if (/^\d+$/.test(v)) return v;
+        }
+    }
+
+    return null;
+}
+
 function processColnectImage(el, src) {
     if (src.includes('/ui/') || src.includes('icon')) return null;
 
@@ -204,35 +281,7 @@ function processColnectImage(el, src) {
         highResUrl = 'https:' + highResUrl;
     }
 
-    // Attempt to find colnectRef
-    let colnectRef = null;
-    let current = el.parentElement;
-    while (current && current !== document.body) {
-        const ibox = current.querySelector('.ibox');
-        if (ibox && ibox.getAttribute('data-xid')) {
-            colnectRef = ibox.getAttribute('data-xid');
-            break;
-        }
-        const headerLink = current.querySelector('h2.item_header a');
-        if (headerLink) {
-            const matchHref = headerLink.getAttribute('href')?.match(/\/([0-9]+)-/);
-            if (matchHref) {
-                colnectRef = matchHref[1];
-                break;
-            }
-        }
-        current = current.parentElement;
-    }
-
-    if (!colnectRef) {
-        const ibox = document.querySelector('.ibox');
-        if (ibox && ibox.getAttribute('data-xid')) {
-            colnectRef = ibox.getAttribute('data-xid');
-        } else {
-            const matchUrl = window.location.href.match(/\/([0-9]+)-[^/]+$/);
-            if (matchUrl) colnectRef = matchUrl[1];
-        }
-    }
+    const colnectRef = extractColnectRefFromElement(el);
 
     const urlParts = src.split('/');
     let originalFilename = urlParts[urlParts.length - 1].split('?')[0];
@@ -240,11 +289,15 @@ function processColnectImage(el, src) {
         originalFilename = decodeURIComponent(originalFilename);
     } catch (e) {}
 
+    if (!/\.(jpe?g|png|webp|gif)$/i.test(originalFilename)) {
+        originalFilename = originalFilename ? `${originalFilename}.jpg` : 'image.jpg';
+    }
+
     let filename = originalFilename;
     if (colnectRef) {
         filename = `colnect-${colnectRef}-${originalFilename}`;
     }
-    return { highResUrl, filename, caption: `Colnect item ${colnectRef || ''}`.trim() };
+    return { highResUrl, fallbackUrl: src, filename, caption: `Colnect item ${colnectRef || ''}`.trim() };
 }
 
 function processEbayImage(el, src) {
@@ -336,7 +389,7 @@ function extractImagesAndInjectButtons() {
         if (width > 0 && width < 50 && height > 0 && height < 50) return;
 
         el.setAttribute('data-omnix-injected', 'true');
-        const { highResUrl, filename, caption } = itemData;
+        const { highResUrl, fallbackUrl, filename, caption } = itemData;
 
         const btnGroup = document.createElement('div');
         btnGroup.className = 'omnix-btn-group';
@@ -386,6 +439,7 @@ function extractImagesAndInjectButtons() {
             chrome.runtime.sendMessage({
                 action: 'downloadImage',
                 url: highResUrl,
+                fallbackUrl: fallbackUrl || src,
                 filename: filename
             }, (response) => {
                 if (response && response.success) {
