@@ -413,6 +413,7 @@ function extractImagesAndInjectButtons() {
                 if (response && response.success) {
                     btnClip.innerHTML = '⚡';
                     btnClip.title = `Clipped to ${response.itemTitle || 'Omnix'}!`;
+                    onPageImageClipped(response);
                 } else {
                     btnClip.innerHTML = '❌';
                     const errMsg = response?.error || 'Omnix not running or item not found';
@@ -506,3 +507,155 @@ function extractImagesAndInjectButtons() {
 }
 
 setInterval(extractImagesAndInjectButtons, 1500);
+
+// --- Floating Queue Navigation HUD (for multi-image & hands-free next-item workflows) ---
+let omnixQueueDismissed = false;
+let omnixPageClipCount = 0;
+let omnixLastQueueState = null;
+
+function shouldShowQueueHud(status) {
+    if (omnixQueueDismissed || !status || status.status !== 'ok') return false;
+    if (!status.queueTotal || status.queueTotal <= 1) return false;
+    const host = window.location.hostname.toLowerCase();
+    if (host.includes('colnect') || host.includes('numista') || host.includes('ebay')) {
+        return true;
+    }
+    const extUrl = status.activeItem?.externalUrl;
+    if (extUrl) {
+        try {
+            const extHost = new URL(extUrl).hostname.toLowerCase().replace(/^www\./, '');
+            const curHost = host.replace(/^www\./, '');
+            if (extHost === curHost || curHost.endsWith('.' + extHost) || extHost.endsWith('.' + curHost)) {
+                return true;
+            }
+        } catch (e) {}
+    }
+    return false;
+}
+
+function renderQueueHud(status) {
+    omnixLastQueueState = status;
+    const existing = document.getElementById('omnix-queue-hud');
+    if (!shouldShowQueueHud(status)) {
+        if (existing) existing.remove();
+        return;
+    }
+
+    let hud = existing;
+    if (!hud) {
+        hud = document.createElement('div');
+        hud.id = 'omnix-queue-hud';
+        hud.innerHTML = `
+            <span class="omnix-hud-clipped" id="omnix-hud-clipped" style="display:none;"></span>
+            <span class="omnix-hud-label" id="omnix-hud-label"></span>
+            <button type="button" class="omnix-hud-btn" id="omnix-hud-prev" title="Previous item (Alt+P)">◀</button>
+            <button type="button" class="omnix-hud-btn primary" id="omnix-hud-next" title="Next item (Alt+N)">Next ▶</button>
+            <button type="button" class="omnix-hud-close" id="omnix-hud-close" title="Hide queue bar on this page">×</button>
+        `;
+        document.body.appendChild(hud);
+
+        hud.querySelector('#omnix-hud-prev').addEventListener('click', () => triggerHudStep('prev'));
+        hud.querySelector('#omnix-hud-next').addEventListener('click', () => triggerHudStep('next'));
+        hud.querySelector('#omnix-hud-close').addEventListener('click', () => {
+            omnixQueueDismissed = true;
+            hud.remove();
+        });
+    }
+
+    const clippedEl = hud.querySelector('#omnix-hud-clipped');
+    if (omnixPageClipCount > 0) {
+        clippedEl.style.display = 'inline';
+        clippedEl.textContent = `✓ ${omnixPageClipCount}`;
+    } else {
+        clippedEl.style.display = 'none';
+    }
+
+    const labelEl = hud.querySelector('#omnix-hud-label');
+    const pos = status.queuePosition ? `${status.queuePosition}/${status.queueTotal}` : `${status.queueTotal}`;
+    labelEl.textContent = `⚡ ${pos}`;
+    labelEl.title = status.activeItem?.title ? `Active in Omnix: ${status.activeItem.title}` : 'Omnix Clip Queue';
+
+    const prevBtn = hud.querySelector('#omnix-hud-prev');
+    const nextBtn = hud.querySelector('#omnix-hud-next');
+    prevBtn.disabled = !status.hasPrev;
+    nextBtn.disabled = !status.hasNext;
+}
+
+function triggerHudStep(direction) {
+    if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
+    const prevBtn = document.getElementById('omnix-hud-prev');
+    const nextBtn = document.getElementById('omnix-hud-next');
+    if (prevBtn) prevBtn.disabled = true;
+    if (nextBtn) nextBtn.disabled = true;
+
+    chrome.runtime.sendMessage({ action: 'stepQueue', direction }, (res) => {
+        if (res && res.endOfQueue) {
+            const labelEl = document.getElementById('omnix-hud-label');
+            if (labelEl) {
+                const skippedSuffix = res.skippedCount > 0 ? ` (skipped ${res.skippedCount})` : '';
+                labelEl.textContent =
+                    direction === 'prev'
+                        ? `Start of queue${skippedSuffix}`
+                        : `End of queue${skippedSuffix} ✓`;
+            }
+            if (prevBtn) prevBtn.disabled = !res.hasPrev;
+            if (nextBtn) nextBtn.disabled = !res.hasNext;
+        } else if (!res || !res.success) {
+            refreshQueueHud();
+        }
+    });
+}
+
+function onPageImageClipped(response) {
+    omnixPageClipCount += 1;
+    if (omnixLastQueueState) {
+        renderQueueHud({
+            ...omnixLastQueueState,
+            queuePosition: response.queuePosition ?? omnixLastQueueState.queuePosition,
+            queueTotal: response.queueTotal ?? omnixLastQueueState.queueTotal,
+            hasNext: response.hasNext ?? omnixLastQueueState.hasNext,
+            hasPrev: response.hasPrev ?? omnixLastQueueState.hasPrev,
+        });
+    } else {
+        refreshQueueHud();
+    }
+    if (response && response.autoAdvancing) {
+        const labelEl = document.getElementById('omnix-hud-label');
+        if (labelEl) {
+            labelEl.textContent = '⚡ Next…';
+        }
+    }
+}
+
+function refreshQueueHud() {
+    if (omnixQueueDismissed) return;
+    if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
+    chrome.runtime.sendMessage({ action: 'getQueueStatus' }, (status) => {
+        if (chrome.runtime.lastError) return;
+        renderQueueHud(status);
+    });
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    refreshQueueHud();
+    if (typeof window.addEventListener === 'function') {
+        window.addEventListener('focus', refreshQueueHud);
+    }
+    if (typeof document.addEventListener === 'function') {
+        document.addEventListener('keydown', (e) => {
+            if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+            const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
+            if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) {
+                return;
+            }
+            const key = (e.key || '').toLowerCase();
+            if (key === 'n' && omnixLastQueueState && omnixLastQueueState.queueTotal > 1) {
+                e.preventDefault();
+                triggerHudStep('next');
+            } else if (key === 'p' && omnixLastQueueState && omnixLastQueueState.queueTotal > 1) {
+                e.preventDefault();
+                triggerHudStep('prev');
+            }
+        });
+    }
+}

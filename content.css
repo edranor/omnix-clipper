@@ -73,3 +73,81 @@ body.omnix-no-bulk-download .omnix-dl-btn {
     display: none !important;
 }
 
+#omnix-queue-hud {
+    position: fixed !important;
+    right: 16px !important;
+    bottom: 16px !important;
+    z-index: 2147483647 !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 6px 10px !important;
+    border-radius: 999px !important;
+    background: rgba(15, 23, 42, 0.92) !important;
+    color: #f8fafc !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+    font-size: 12px !important;
+    line-height: 1 !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35) !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    user-select: none !important;
+}
+
+#omnix-queue-hud .omnix-hud-label {
+    font-weight: 600 !important;
+    color: #e2e8f0 !important;
+    white-space: nowrap !important;
+}
+
+#omnix-queue-hud .omnix-hud-clipped {
+    color: #4ade80 !important;
+    font-weight: 600 !important;
+    white-space: nowrap !important;
+}
+
+#omnix-queue-hud .omnix-hud-btn {
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    background: rgba(255, 255, 255, 0.1) !important;
+    color: #ffffff !important;
+    border-radius: 999px !important;
+    padding: 4px 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
+    line-height: 1.2 !important;
+    margin: 0 !important;
+}
+
+#omnix-queue-hud .omnix-hud-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.22) !important;
+}
+
+#omnix-queue-hud .omnix-hud-btn.primary {
+    background: #1d4ed8 !important;
+    border-color: #3b82f6 !important;
+}
+
+#omnix-queue-hud .omnix-hud-btn.primary:hover:not(:disabled) {
+    background: #2563eb !important;
+}
+
+#omnix-queue-hud .omnix-hud-btn:disabled {
+    opacity: 0.4 !important;
+    cursor: default !important;
+}
+
+#omnix-queue-hud .omnix-hud-close {
+    background: transparent !important;
+    border: none !important;
+    color: #94a3b8 !important;
+    font-size: 14px !important;
+    cursor: pointer !important;
+    padding: 2px 4px !important;
+    line-height: 1 !important;
+}
+
+#omnix-queue-hud .omnix-hud-close:hover {
+    color: #ffffff !important;
+}
+
+

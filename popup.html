@@ -62,6 +62,49 @@
       color: #64748b;
       word-break: break-word;
     }
+    .queue-controls {
+      display: none;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 10px;
+      padding-top: 8px;
+      border-top: 1px solid #e2e8f0;
+    }
+    .queue-progress {
+      font-size: 11px;
+      font-weight: 600;
+      color: #334155;
+    }
+    .queue-btns {
+      display: flex;
+      gap: 6px;
+    }
+    .queue-btn {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+      color: #1e293b;
+      border-radius: 6px;
+      padding: 4px 9px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .queue-btn:hover:not(:disabled) {
+      background: #e2e8f0;
+    }
+    .queue-btn.primary {
+      background: #1e3a8a;
+      border-color: #1e3a8a;
+      color: #ffffff;
+    }
+    .queue-btn.primary:hover:not(:disabled) {
+      background: #172554;
+    }
+    .queue-btn:disabled {
+      opacity: 0.45;
+      cursor: default;
+    }
     .setting-item {
       display: flex;
       align-items: flex-start;
@@ -159,6 +202,13 @@
       <span id="statusText">Checking Omnix...</span>
     </div>
     <div class="status-desc" id="statusDesc">Connecting to local API...</div>
+    <div class="queue-controls" id="queueControls">
+      <span class="queue-progress" id="queueProgress">Queue</span>
+      <div class="queue-btns">
+        <button class="queue-btn" id="prevItemBtn" title="Previous item (Alt+P)">◀ Prev</button>
+        <button class="queue-btn primary" id="nextItemBtn" title="Next item (Alt+N)">Next ▶</button>
+      </div>
+    </div>
   </div>
 
   <div class="setting-item">
@@ -179,6 +229,28 @@
     </div>
     <label class="switch">
       <input type="checkbox" id="bulkDownloadToggle" checked>
+      <span class="slider"></span>
+    </label>
+  </div>
+
+  <div class="setting-item">
+    <div class="setting-label">
+      <div class="setting-title">Skip items with image</div>
+      <div class="setting-desc">When advancing Next/Prev, skip items that already have a primary image.</div>
+    </div>
+    <label class="switch">
+      <input type="checkbox" id="skipWithImagesToggle" checked>
+      <span class="slider"></span>
+    </label>
+  </div>
+
+  <div class="setting-item">
+    <div class="setting-label">
+      <div class="setting-title">Auto-advance after clip</div>
+      <div class="setting-desc">Load next item automatically after clipping. Leave off when clipping multiple images (e.g. front &amp; back).</div>
+    </div>
+    <label class="switch">
+      <input type="checkbox" id="autoAdvanceToggle">
       <span class="slider"></span>
     </label>
   </div>

@@ -1,8 +1,30 @@
 // Copyright (C) 2026 Robert Scott
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-const OMNIX_API_URL = 'http://127.0.0.1:8765/api/clip-image';
+const OMNIX_API_BASE = 'http://127.0.0.1:8765';
+const OMNIX_API_URL = `${OMNIX_API_BASE}/api/clip-image`;
 const pendingDownloads = new Map();
+
+function getClipperSettings() {
+    return new Promise((resolve) => {
+        chrome.storage.sync.get(
+            {
+                enableDirectClip: true,
+                enableBulkDownload: true,
+                skipWithImages: true,
+                autoAdvanceAfterClip: false,
+            },
+            (items) => {
+                resolve({
+                    enableDirectClip: items.enableDirectClip !== false,
+                    enableBulkDownload: items.enableBulkDownload !== false,
+                    skipWithImages: items.skipWithImages !== false,
+                    autoAdvanceAfterClip: items.autoAdvanceAfterClip === true,
+                });
+            }
+        );
+    });
+}
 
 function extractColnectItemIdFromUrl(url) {
     if (!url) return null;
@@ -229,19 +251,105 @@ async function fallbackDownload(request, sendResponse) {
     });
 }
 
-async function getOmnixActiveItem() {
+async function getOmnixStatus() {
     try {
-        const res = await fetch('http://127.0.0.1:8765/api/status');
+        const res = await fetch(`${OMNIX_API_BASE}/api/status`);
         if (res.ok) {
-            const data = await res.json();
-            return data.activeItem;
+            return await res.json();
         }
     } catch (e) {}
     return null;
 }
 
+async function getOmnixActiveItem() {
+    const status = await getOmnixStatus();
+    return status ? status.activeItem : null;
+}
+
+let stepQueueInFlight = false;
+let lastStepTimestamp = 0;
+
+async function stepOmnixQueue(direction, tabId, overrideSkipWithImages) {
+    const now = Date.now();
+    if (stepQueueInFlight || (now - lastStepTimestamp) < 400) {
+        return { success: true, debounced: true };
+    }
+    stepQueueInFlight = true;
+    lastStepTimestamp = now;
+
+    const settings = await getClipperSettings();
+    const skipWithImages =
+        typeof overrideSkipWithImages === 'boolean' ? overrideSkipWithImages : settings.skipWithImages;
+    const endpoint = direction === 'prev' ? '/api/active-item/prev' : '/api/active-item/next';
+
+    try {
+        const res = await fetch(`${OMNIX_API_BASE}${endpoint}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                skipWithImages,
+                requireExternalUrl: true,
+            }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.success) {
+            return {
+                success: false,
+                error: data.error || `Omnix returned HTTP ${res.status}`,
+            };
+        }
+        if (data.endOfQueue || !data.item || !data.item.externalUrl) {
+            const skippedSuffix = data.skippedCount > 0 ? ` (skipped ${data.skippedCount})` : '';
+            if (chrome.notifications) {
+                chrome.notifications.create({
+                    type: 'basic',
+                    iconUrl: 'icons/icon128.png',
+                    title: 'Omnix Clipper',
+                    message:
+                        direction === 'prev'
+                            ? `Already at the start of the queue${skippedSuffix}.`
+                            : `Reached the end of the queue${skippedSuffix}!`,
+                }, () => {});
+            }
+            return { ...data, success: true, endOfQueue: true };
+        }
+        if (tabId) {
+            chrome.tabs.update(tabId, { url: data.item.externalUrl });
+        }
+        return { ...data, success: true };
+    } catch (err) {
+        return {
+            success: false,
+            error: 'Omnix is not running or API is disabled',
+        };
+    } finally {
+        stepQueueInFlight = false;
+    }
+}
+
+if (chrome.commands && chrome.commands.onCommand) {
+    chrome.commands.onCommand.addListener(async (command) => {
+        if (command !== 'next-queue-item' && command !== 'prev-queue-item') return;
+        const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+        if (!tab?.id) return;
+        const direction = command === 'prev-queue-item' ? 'prev' : 'next';
+        await stepOmnixQueue(direction, tab.id);
+    });
+}
+
 // In-page messages from content scripts (Colnect and eBay HUD buttons)
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+    if (request.action === 'getQueueStatus') {
+        getOmnixStatus().then((status) => sendResponse(status || { status: 'offline' }));
+        return true;
+    }
+
+    if (request.action === 'stepQueue') {
+        const targetTabId = request.tabId || sender?.tab?.id;
+        stepOmnixQueue(request.direction || 'next', targetTabId, request.skipWithImages).then(sendResponse);
+        return true;
+    }
+
     let filename = request.filename;
     try {
         filename = decodeURIComponent(filename);
@@ -253,7 +361,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
     if (request.action === 'clipToOmnix') {
         tryClipToOmnix(request.url, filename, request.caption)
-            .then(({ ok, data }) => {
+            .then(async ({ ok, data }) => {
                 if (ok) {
                     const title = data.itemTitle ? `Clipped to ${data.itemTitle}` : 'Clipped to Omnix';
                     if (chrome.notifications) {
@@ -264,11 +372,23 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                             message: title
                         }, () => {});
                     }
+                    const settings = await getClipperSettings();
+                    const willAutoAdvance = settings.autoAdvanceAfterClip && data.hasNext && Boolean(sender?.tab?.id);
                     sendResponse({
                         success: true,
                         itemTitle: data.itemTitle,
-                        itemId: data.itemId
+                        itemId: data.itemId,
+                        queuePosition: data.queuePosition,
+                        queueTotal: data.queueTotal,
+                        hasNext: data.hasNext,
+                        hasPrev: data.hasPrev,
+                        autoAdvancing: willAutoAdvance,
                     });
+                    if (willAutoAdvance) {
+                        setTimeout(() => {
+                            stepOmnixQueue('next', sender.tab.id);
+                        }, 350);
+                    }
                 } else {
                     const errorMsg = data?.error || 'No matching or selected item in Omnix';
                     console.error('Omnix clip rejected:', errorMsg);
@@ -347,6 +467,12 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
                         title: 'Omnix Clipper',
                         message: title
                     }, () => {});
+                }
+                const settings = await getClipperSettings();
+                if (settings.autoAdvanceAfterClip && data.hasNext && tab?.id) {
+                    setTimeout(() => {
+                        stepOmnixQueue('next', tab.id);
+                    }, 350);
                 }
             } else {
                 const errorMsg = data?.error || 'No matching or selected item in Omnix';
