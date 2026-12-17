@@ -150,4 +150,118 @@ body.omnix-no-bulk-download .omnix-dl-btn {
     color: #ffffff !important;
 }
 
+#omnix-colnect-bar {
+    position: fixed !important;
+    left: 16px !important;
+    bottom: 16px !important;
+    z-index: 2147483647 !important;
+    display: flex !important;
+    align-items: center !important;
+    gap: 8px !important;
+    padding: 6px 10px !important;
+    border-radius: 999px !important;
+    background: rgba(15, 23, 42, 0.94) !important;
+    color: #f8fafc !important;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif !important;
+    font-size: 12px !important;
+    line-height: 1 !important;
+    box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35) !important;
+    border: 1px solid rgba(255, 255, 255, 0.16) !important;
+    user-select: none !important;
+    max-width: calc(100vw - 32px) !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-status {
+    font-weight: 600 !important;
+    color: #e2e8f0 !important;
+    white-space: nowrap !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-status.in-omnix {
+    color: #4ade80 !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-warn {
+    color: #fbbf24 !important;
+    font-size: 11px !important;
+    white-space: nowrap !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-select {
+    background: rgba(255, 255, 255, 0.12) !important;
+    color: #f8fafc !important;
+    border: 1px solid rgba(255, 255, 255, 0.22) !important;
+    border-radius: 6px !important;
+    padding: 3px 6px !important;
+    font-size: 11px !important;
+    max-width: 180px !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-select option {
+    background: #0f172a !important;
+    color: #f8fafc !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-toggle {
+    display: inline-flex !important;
+    align-items: center !important;
+    gap: 4px !important;
+    font-size: 11px !important;
+    color: #cbd5e1 !important;
+    cursor: pointer !important;
+    white-space: nowrap !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-toggle input {
+    margin: 0 !important;
+    cursor: pointer !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-btn {
+    border: 1px solid rgba(255, 255, 255, 0.2) !important;
+    background: rgba(255, 255, 255, 0.1) !important;
+    color: #ffffff !important;
+    border-radius: 999px !important;
+    padding: 4px 10px !important;
+    font-size: 12px !important;
+    font-weight: 600 !important;
+    cursor: pointer !important;
+    line-height: 1.2 !important;
+    margin: 0 !important;
+    white-space: nowrap !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-btn:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.22) !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-btn.primary {
+    background: #0f8a5f !important;
+    border-color: #10b981 !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-btn.primary:hover:not(:disabled) {
+    background: #0b6848 !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-btn:disabled {
+    opacity: 0.45 !important;
+    cursor: default !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-close {
+    background: transparent !important;
+    border: none !important;
+    color: #94a3b8 !important;
+    font-size: 14px !important;
+    cursor: pointer !important;
+    padding: 2px 4px !important;
+    line-height: 1 !important;
+}
+
+#omnix-colnect-bar .omnix-colnect-close:hover {
+    color: #ffffff !important;
+}
+
+
 

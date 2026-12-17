@@ -659,3 +659,233 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         });
     }
 }
+
+// --- Floating Colnect Item Action Bar (Create / Open / Update Missing in Omnix) ---
+let omnixColnectBarDismissed = false;
+let omnixColnectLastLookup = null;
+let omnixColnectBusy = false;
+
+function formatColnectMatchLabel(match) {
+    const label = match.title || match.subject || match.sourceRef || match.referenceItemId;
+    const codes = Array.isArray(match.catalogCodes) && match.catalogCodes.length > 0
+        ? ` (${match.catalogCodes[0]})`
+        : '';
+    return `${label}${codes}`;
+}
+
+function getSelectedColnectTargetId(bar, lookup) {
+    const select = bar.querySelector('#omnix-colnect-match-select');
+    if (select && select.value) return select.value;
+    if (lookup && Array.isArray(lookup.matches) && lookup.matches.length === 1) {
+        return lookup.matches[0].referenceItemId;
+    }
+    return null;
+}
+
+function setColnectBarBusy(bar, busy, statusMessage) {
+    omnixColnectBusy = busy;
+    bar.querySelectorAll('button, select, input').forEach((el) => {
+        if (el.id !== 'omnix-colnect-close') {
+            el.disabled = busy;
+        }
+    });
+    if (statusMessage) {
+        const statusEl = bar.querySelector('#omnix-colnect-status');
+        if (statusEl) statusEl.textContent = statusMessage;
+    }
+}
+
+function triggerColnectClipAction(mode, bar, lookup) {
+    if (omnixColnectBusy) return;
+    if (typeof scrapeColnectItemPage !== 'function') return;
+    if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
+
+    const scraped = scrapeColnectItemPage(document, window.location.href);
+    if (!scraped) return;
+
+    const includeImagesInput = bar.querySelector('#omnix-colnect-include-images');
+    const includeImages = includeImagesInput ? includeImagesInput.checked : true;
+    const targetReferenceItemId =
+        mode === 'update_missing' ? getSelectedColnectTargetId(bar, lookup) : null;
+
+    setColnectBarBusy(bar, true, mode === 'update_missing' ? 'Updating Omnix…' : 'Sending to Omnix…');
+
+    chrome.runtime.sendMessage(
+        {
+            action: 'clipColnectItem',
+            payload: {
+                ...scraped,
+                mode,
+                targetReferenceItemId,
+                includeImages,
+                openInOmnix: true,
+                edit: true,
+            },
+        },
+        (res) => {
+            omnixColnectBusy = false;
+            if (chrome.runtime.lastError || !res || !res.success) {
+                const errText = (res && res.error) || chrome.runtime?.lastError?.message || 'Failed';
+                setColnectBarBusy(bar, false, `⚠ ${errText}`);
+                return;
+            }
+            const imgSuffix = res.imagesAdded > 0 ? ` (+${res.imagesAdded} img)` : '';
+            const doneText = res.action === 'updated' ? `✓ Updated${imgSuffix}` : `✓ Created${imgSuffix}`;
+            setColnectBarBusy(bar, false, doneText);
+            setTimeout(refreshColnectItemBar, 900);
+        }
+    );
+}
+
+function triggerColnectOpenAction(bar, lookup) {
+    if (omnixColnectBusy) return;
+    if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
+    const targetId = getSelectedColnectTargetId(bar, lookup);
+    if (!targetId) return;
+
+    setColnectBarBusy(bar, true, 'Opening in Omnix…');
+    chrome.runtime.sendMessage(
+        { action: 'openOmnixItem', referenceItemId: targetId, edit: true },
+        (res) => {
+            omnixColnectBusy = false;
+            if (chrome.runtime.lastError || !res || !res.success) {
+                setColnectBarBusy(bar, false, `⚠ ${(res && res.error) || 'Failed to open'}`);
+            } else {
+                renderColnectItemBar(omnixColnectLastLookup);
+            }
+        }
+    );
+}
+
+function renderColnectItemBar(lookup) {
+    omnixColnectLastLookup = lookup;
+    const existing = document.getElementById('omnix-colnect-bar');
+    if (omnixColnectBarDismissed || !lookup || !lookup.success) {
+        if (existing) existing.remove();
+        return;
+    }
+
+    const urlInfo = typeof parseColnectItemPageUrl === 'function'
+        ? parseColnectItemPageUrl(window.location.href)
+        : null;
+    if (!urlInfo) {
+        if (existing) existing.remove();
+        return;
+    }
+
+    let bar = existing;
+    if (!bar) {
+        bar = document.createElement('div');
+        bar.id = 'omnix-colnect-bar';
+        document.body.appendChild(bar);
+    }
+
+    const matches = Array.isArray(lookup.matches) ? lookup.matches : [];
+    const exists = lookup.exists && matches.length > 0;
+    const prevIncludeImages = bar.querySelector('#omnix-colnect-include-images');
+    const includeImagesChecked = prevIncludeImages ? prevIncludeImages.checked : true;
+
+    bar.innerHTML = '';
+
+    const statusSpan = document.createElement('span');
+    statusSpan.id = 'omnix-colnect-status';
+    statusSpan.className = exists ? 'omnix-colnect-status in-omnix' : 'omnix-colnect-status';
+    statusSpan.textContent = exists
+        ? (matches.length > 1 ? `✓ In Omnix (${matches.length})` : '✓ In Omnix')
+        : `Colnect #${urlInfo.colnectId} · New`;
+    bar.appendChild(statusSpan);
+
+    if (!urlInfo.isEnglish) {
+        const warnSpan = document.createElement('span');
+        warnSpan.className = 'omnix-colnect-warn';
+        warnSpan.textContent = `⚠ /${urlInfo.lang}/`;
+        warnSpan.title = 'Non-English Colnect page: some detail labels may not map automatically.';
+        bar.appendChild(warnSpan);
+    }
+
+    if (matches.length > 1) {
+        const select = document.createElement('select');
+        select.id = 'omnix-colnect-match-select';
+        select.className = 'omnix-colnect-select';
+        for (const m of matches) {
+            const opt = document.createElement('option');
+            opt.value = m.referenceItemId;
+            opt.textContent = formatColnectMatchLabel(m);
+            select.appendChild(opt);
+        }
+        bar.appendChild(select);
+    }
+
+    const imgToggleLabel = document.createElement('label');
+    imgToggleLabel.className = 'omnix-colnect-toggle';
+    imgToggleLabel.title = 'Also attach page images to Omnix';
+    const imgCheckbox = document.createElement('input');
+    imgCheckbox.type = 'checkbox';
+    imgCheckbox.id = 'omnix-colnect-include-images';
+    imgCheckbox.checked = includeImagesChecked;
+    imgToggleLabel.appendChild(imgCheckbox);
+    imgToggleLabel.appendChild(document.createTextNode('Imgs'));
+    bar.appendChild(imgToggleLabel);
+
+    if (exists) {
+        const openBtn = document.createElement('button');
+        openBtn.type = 'button';
+        openBtn.className = 'omnix-colnect-btn';
+        openBtn.textContent = 'Open';
+        openBtn.title = 'Open and edit this item in Omnix Desktop';
+        openBtn.addEventListener('click', () => triggerColnectOpenAction(bar, lookup));
+        bar.appendChild(openBtn);
+
+        const updateBtn = document.createElement('button');
+        updateBtn.type = 'button';
+        updateBtn.className = 'omnix-colnect-btn primary';
+        updateBtn.textContent = 'Update Missing';
+        updateBtn.title = 'Fill blank fields and missing catalog codes without overwriting manual edits';
+        updateBtn.addEventListener('click', () => triggerColnectClipAction('update_missing', bar, lookup));
+        bar.appendChild(updateBtn);
+    } else {
+        const createBtn = document.createElement('button');
+        createBtn.type = 'button';
+        createBtn.className = 'omnix-colnect-btn primary';
+        createBtn.textContent = '+ Create in Omnix';
+        createBtn.title = 'Create this Colnect item in Omnix Desktop';
+        createBtn.addEventListener('click', () => triggerColnectClipAction('create', bar, lookup));
+        bar.appendChild(createBtn);
+    }
+
+    const closeBtn = document.createElement('button');
+    closeBtn.type = 'button';
+    closeBtn.id = 'omnix-colnect-close';
+    closeBtn.className = 'omnix-colnect-close';
+    closeBtn.textContent = '×';
+    closeBtn.title = 'Hide Omnix Colnect bar on this page';
+    closeBtn.addEventListener('click', () => {
+        omnixColnectBarDismissed = true;
+        bar.remove();
+    });
+    bar.appendChild(closeBtn);
+}
+
+function refreshColnectItemBar() {
+    if (omnixColnectBarDismissed || omnixColnectBusy) return;
+    if (typeof parseColnectItemPageUrl !== 'function') return;
+    if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
+
+    const urlInfo = parseColnectItemPageUrl(window.location.href);
+    if (!urlInfo) return;
+
+    chrome.runtime.sendMessage(
+        { action: 'lookupColnectItem', url: urlInfo.canonicalUrl, colnectId: urlInfo.colnectId },
+        (res) => {
+            if (chrome.runtime.lastError) return;
+            renderColnectItemBar(res);
+        }
+    );
+}
+
+if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+    refreshColnectItemBar();
+    if (typeof window.addEventListener === 'function') {
+        window.addEventListener('focus', refreshColnectItemBar);
+    }
+}

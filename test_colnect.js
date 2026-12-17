@@ -204,5 +204,144 @@ function makeEl({ attrs = {}, children = [], parent = null } = {}) {
     assert.strictEqual(response.success, true);
     assert.strictEqual(downloadedOpts.filename, 'colnect-11111-10-Cents.jpg');
     assert.ok(downloadedOpts.url.startsWith('data:image/jpeg;base64,'));
-    console.log('All Colnect extraction & bulk download tests passed!');
+
+    // 6. colnect_page.js: URL parsing & DOM scraping tests
+    const pageCode = fs.readFileSync(__dirname + '/colnect_page.js', 'utf8');
+    const pageSandbox = { URL, Set, Array, Object, String, console };
+    vm.createContext(pageSandbox);
+    vm.runInContext(pageCode, pageSandbox);
+
+    const parsedStamp = pageSandbox.parseColnectItemPageUrl(
+        'https://colnect.com/en/stamps/stamp/12345-Penny_Black-Great_Britain?tab=details'
+    );
+    assert.deepStrictEqual({ ...parsedStamp }, {
+        colnectId: '12345',
+        category: 'Stamps',
+        lang: 'en',
+        isEnglish: true,
+        canonicalUrl: 'https://colnect.com/en/stamps/stamp/12345-Penny_Black-Great_Britain',
+    });
+
+    const parsedFrenchCoin = pageSandbox.parseColnectItemPageUrl(
+        'https://colnect.com/fr/coins/coin/5555-1_Penny'
+    );
+    assert.strictEqual(parsedFrenchCoin.colnectId, '5555');
+    assert.strictEqual(parsedFrenchCoin.category, 'Coins');
+    assert.strictEqual(parsedFrenchCoin.isEnglish, false);
+    assert.strictEqual(parsedFrenchCoin.lang, 'fr');
+
+    assert.strictEqual(
+        pageSandbox.parseColnectItemPageUrl('https://colnect.com/en/coins/list/country/38-Canada/year/1967'),
+        null
+    );
+    assert.strictEqual(
+        pageSandbox.parseColnectItemPageUrl('https://example.com/en/stamps/stamp/12345-Test'),
+        null
+    );
+
+    const mockDl = {
+        children: [
+            { tagName: 'DT', textContent: 'Country:' },
+            { tagName: 'DD', textContent: 'Great Britain' },
+            { tagName: 'DT', textContent: 'Issued on:' },
+            { tagName: 'DD', textContent: '1840-05-06' },
+            { tagName: 'DT', textContent: 'Face value:' },
+            { tagName: 'DD', textContent: '1 d - British penny' },
+            { tagName: 'DT', textContent: 'Variants:' },
+            { tagName: 'DD', textContent: 'Click to see variants' },
+        ],
+    };
+    const mockImg1 = {
+        tagName: 'IMG',
+        getAttribute: (name) => (name === 'src' ? 'https://i.colnect.net/t/10/20/Penny-Black.jpg' : (name === 'alt' ? 'Penny Black' : null)),
+    };
+    const mockImgDup = {
+        tagName: 'IMG',
+        getAttribute: (name) => (name === 'src' ? 'https://i.colnect.net/b/10/20/Penny-Black.jpg' : null),
+    };
+    const mockDoc = {
+        title: 'Penny Black : Colnect',
+        querySelector: (sel) => (sel.includes('h1') ? { textContent: '  Penny Black  ' } : null),
+        querySelectorAll: (sel) => {
+            if (sel.includes('dl')) return [mockDl];
+            if (sel.includes('img')) return [mockImg1, mockImgDup];
+            return [];
+        },
+    };
+
+    const scraped = pageSandbox.scrapeColnectItemPage(
+        mockDoc,
+        'https://colnect.com/en/stamps/stamp/12345-Penny_Black-Great_Britain'
+    );
+    assert.strictEqual(scraped.title, 'Penny Black');
+    assert.strictEqual(scraped.category, 'Stamps');
+    assert.strictEqual(scraped.fields['Country'], 'Great Britain');
+    assert.strictEqual(scraped.fields['Issued on'], '1840-05-06');
+    assert.strictEqual(scraped.fields['Face value'], '1 d - British penny');
+    assert.strictEqual(scraped.fields['Variants'], undefined);
+    assert.strictEqual(scraped.imageCandidates.length, 1);
+    assert.strictEqual(scraped.imageCandidates[0].highResUrl, 'https://i.colnect.net/b/10/20/Penny-Black.jpg');
+    assert.strictEqual(scraped.imageCandidates[0].filename, 'colnect-12345-Penny-Black.jpg');
+
+    // 7. background.js: lookupColnectItemInOmnix & clipColnectItemToOmnix
+    let lastClipRequestBody = null;
+    let lastLookupUrl = null;
+    const colnectBgSandbox = {
+        ...bgSandbox,
+        URLSearchParams,
+        fetch: async (url, opts) => {
+            if (url.includes('/api/colnect/lookup')) {
+                lastLookupUrl = url;
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({ success: true, colnectId: '12345', exists: false, matches: [] }),
+                };
+            }
+            if (url.includes('/api/colnect/clip-item')) {
+                lastClipRequestBody = JSON.parse(opts.body);
+                return {
+                    ok: true,
+                    status: 200,
+                    json: async () => ({
+                        success: true,
+                        action: 'created',
+                        referenceItemId: 'ref-12345',
+                        title: 'Penny Black',
+                        imagesAdded: 1,
+                    }),
+                };
+            }
+            return {
+                ok: true,
+                status: 200,
+                blob: async () => ({
+                    type: 'image/jpeg',
+                    size: 4,
+                    arrayBuffer: async () => Uint8Array.from([9, 8, 7, 6]).buffer,
+                }),
+            };
+        },
+    };
+    vm.createContext(colnectBgSandbox);
+    vm.runInContext(bgCode, colnectBgSandbox);
+
+    const lookupRes = await colnectBgSandbox.lookupColnectItemInOmnix(scraped.pageUrl, scraped.colnectId);
+    assert.strictEqual(lookupRes.success, true);
+    assert.strictEqual(lookupRes.exists, false);
+    assert.ok(lastLookupUrl.includes('/api/colnect/lookup?url='));
+
+    const clipRes = await colnectBgSandbox.clipColnectItemToOmnix({
+        ...scraped,
+        mode: 'create',
+        includeImages: true,
+    });
+    assert.strictEqual(clipRes.success, true);
+    assert.strictEqual(clipRes.action, 'created');
+    assert.strictEqual(lastClipRequestBody.pageUrl, scraped.pageUrl);
+    assert.strictEqual(lastClipRequestBody.fields['Country'], 'Great Britain');
+    assert.strictEqual(lastClipRequestBody.images.length, 1);
+    assert.ok(lastClipRequestBody.images[0].imageBase64.startsWith('data:image/jpeg;base64,'));
+
+    console.log('All Colnect extraction, page scraping & API bridge tests passed!');
 })();

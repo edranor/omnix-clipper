@@ -266,6 +266,130 @@ async function getOmnixActiveItem() {
     return status ? status.activeItem : null;
 }
 
+async function lookupColnectItemInOmnix(url, colnectId) {
+    const params = new URLSearchParams();
+    if (url) params.set('url', url);
+    else if (colnectId) params.set('colnectId', colnectId);
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
+    try {
+        const res = await fetch(`${OMNIX_API_BASE}/api/colnect/lookup?${params.toString()}`, {
+            method: 'GET',
+            signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+            return { success: false, error: data.error || `Omnix returned HTTP ${res.status}` };
+        }
+        return data;
+    } catch (err) {
+        clearTimeout(timeoutId);
+        return { success: false, offline: true, error: 'Omnix is not running or API is disabled' };
+    }
+}
+
+async function openItemInOmnix(referenceItemId, edit = true) {
+    if (!referenceItemId) {
+        return { success: false, error: 'Missing referenceItemId' };
+    }
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 3000);
+    try {
+        const res = await fetch(`${OMNIX_API_BASE}/api/open-item`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ referenceItemId, edit: edit !== false }),
+            signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+        const data = await res.json().catch(() => ({}));
+        return { success: res.ok && Boolean(data.success), ...data };
+    } catch (err) {
+        clearTimeout(timeoutId);
+        return { success: false, error: 'Omnix is not running or API is disabled' };
+    }
+}
+
+async function prepareColnectClipImages(imageCandidates) {
+    if (!Array.isArray(imageCandidates) || imageCandidates.length === 0) return [];
+    const prepared = [];
+    for (const candidate of imageCandidates) {
+        if (!candidate || (!candidate.highResUrl && !candidate.fallbackUrl)) continue;
+        try {
+            const { blob } = await fetchImageBlobWithFallback(candidate.highResUrl, candidate.fallbackUrl);
+            const mimeType = blob.type || 'image/jpeg';
+            const base64Data = await blobToBase64(blob);
+            prepared.push({
+                imageBase64: `data:${mimeType};base64,${base64Data}`,
+                filename: sanitizeDownloadFilename(candidate.filename, mimeType),
+                caption: candidate.caption || null,
+            });
+        } catch (e) {
+            console.warn('Omnix Clipper skipped Colnect item image:', e?.message || e);
+        }
+    }
+    return prepared;
+}
+
+async function clipColnectItemToOmnix(payload) {
+    if (!payload || typeof payload !== 'object') {
+        return { success: false, error: 'Missing Colnect item payload' };
+    }
+
+    const images =
+        payload.includeImages !== false
+            ? await prepareColnectClipImages(payload.imageCandidates || [])
+            : [];
+
+    const requestBody = {
+        pageUrl: payload.pageUrl || '',
+        category: payload.category || null,
+        title: payload.title || null,
+        fields: payload.fields || {},
+        images,
+        mode: payload.mode || 'create',
+        targetReferenceItemId: payload.targetReferenceItemId || null,
+        openInOmnix: payload.openInOmnix !== false,
+        edit: payload.edit !== false,
+    };
+
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000);
+    try {
+        const res = await fetch(`${OMNIX_API_BASE}/api/colnect/clip-item`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(requestBody),
+            signal: controller.signal,
+        });
+        clearTimeout(timeoutId);
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.success) {
+            if (chrome.notifications) {
+                const verb = data.action === 'updated' ? 'Updated in Omnix' : 'Created in Omnix';
+                const label = data.title || payload.title || `Colnect #${payload.colnectId || ''}`;
+                chrome.notifications.create({
+                    type: 'basic',
+                    iconUrl: 'icons/icon128.png',
+                    title: 'Omnix Clipper',
+                    message: `${verb}: ${label}`,
+                }, () => {});
+            }
+            return { ...data, success: true };
+        }
+        return {
+            success: false,
+            status: res.status,
+            error: data.error || `Omnix returned HTTP ${res.status}`,
+        };
+    } catch (err) {
+        clearTimeout(timeoutId);
+        return { success: false, error: 'Omnix is not running or API is disabled' };
+    }
+}
+
 let stepQueueInFlight = false;
 let lastStepTimestamp = 0;
 
@@ -347,6 +471,21 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === 'stepQueue') {
         const targetTabId = request.tabId || sender?.tab?.id;
         stepOmnixQueue(request.direction || 'next', targetTabId, request.skipWithImages).then(sendResponse);
+        return true;
+    }
+
+    if (request.action === 'lookupColnectItem') {
+        lookupColnectItemInOmnix(request.url, request.colnectId).then(sendResponse);
+        return true;
+    }
+
+    if (request.action === 'clipColnectItem') {
+        clipColnectItemToOmnix(request.payload).then(sendResponse);
+        return true;
+    }
+
+    if (request.action === 'openOmnixItem') {
+        openItemInOmnix(request.referenceItemId, request.edit).then(sendResponse);
         return true;
     }
 
