@@ -3,25 +3,36 @@
 
 const LIGHTNING_SVG = `<svg viewBox="0 0 24 24" width="16" height="16" fill="#facc15" style="display:block;pointer-events:none;"><path d="M13 2L3 14h7v8l11-12h-8l3-8z"/></svg>`;
 
+let clipperEnabled = true;
 let enableDirectClip = true;
 let enableBulkDownload = true;
 
 function applySettings() {
     if (document.body) {
+        document.body.classList.toggle('omnix-disabled', !clipperEnabled);
         document.body.classList.toggle('omnix-no-direct-clip', !enableDirectClip);
         document.body.classList.toggle('omnix-no-bulk-download', !enableBulkDownload);
     }
 }
 
 if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
-    chrome.storage.sync.get({ enableDirectClip: true, enableBulkDownload: true }, (items) => {
+    chrome.storage.sync.get({ enabled: true, enableDirectClip: true, enableBulkDownload: true }, (items) => {
+        clipperEnabled = items.enabled !== false;
         enableDirectClip = items.enableDirectClip !== false;
         enableBulkDownload = items.enableBulkDownload !== false;
         applySettings();
+        if (clipperEnabled) {
+            extractImagesAndInjectButtons();
+        }
     });
 
     chrome.storage.onChanged.addListener((changes, areaName) => {
         if (areaName === 'sync') {
+            let reEnabled = false;
+            if (changes.enabled !== undefined) {
+                clipperEnabled = changes.enabled.newValue !== false;
+                if (clipperEnabled) reEnabled = true;
+            }
             if (changes.enableDirectClip !== undefined) {
                 enableDirectClip = changes.enableDirectClip.newValue !== false;
             }
@@ -29,6 +40,11 @@ if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.sync) {
                 enableBulkDownload = changes.enableBulkDownload.newValue !== false;
             }
             applySettings();
+            if (reEnabled) {
+                extractImagesAndInjectButtons();
+                refreshQueueHud();
+                refreshColnectItemBar();
+            }
         }
     });
 }
@@ -359,6 +375,7 @@ function processEbayImage(el, src) {
 
 function extractImagesAndInjectButtons() {
     applySettings();
+    if (!clipperEnabled) return;
     const hostname = window.location.hostname;
     const isColnect = hostname.includes('colnect');
     const isEbay = hostname.includes('ebay');
@@ -711,6 +728,7 @@ if (typeof window !== 'undefined' && typeof document !== 'undefined') {
     }
     if (typeof document.addEventListener === 'function') {
         document.addEventListener('keydown', (e) => {
+            if (!clipperEnabled) return;
             if (!e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
             const tag = (e.target && e.target.tagName) ? e.target.tagName.toUpperCase() : '';
             if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || (e.target && e.target.isContentEditable)) {

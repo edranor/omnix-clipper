@@ -20,10 +20,16 @@
     .header {
       display: flex;
       align-items: center;
+      justify-content: space-between;
       gap: 10px;
       padding-bottom: 12px;
       border-bottom: 1px solid #e2e8f0;
       margin-bottom: 12px;
+    }
+    .header-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
     }
     .header img {
       width: 28px;
@@ -33,6 +39,10 @@
       font-size: 15px;
       font-weight: 600;
       color: #0f172a;
+    }
+    .settings-group.is-disabled {
+      opacity: 0.5;
+      pointer-events: none;
     }
     .status-card {
       background: #ffffff;
@@ -190,10 +200,16 @@
 </head>
 <body>
   <div class="header">
-    <img src="icons/icon48.png" alt="Omnix Logo">
-    <div>
-      <h1>Omnix Clipper</h1>
+    <div class="header-left">
+      <img src="icons/icon48.png" alt="Omnix Logo">
+      <div>
+        <h1>Omnix Clipper</h1>
+      </div>
     </div>
+    <label class="switch" title="Enable or disable Omnix Clipper">
+      <input type="checkbox" id="enabledToggle" checked>
+      <span class="slider"></span>
+    </label>
   </div>
 
   <div class="status-card">
@@ -211,6 +227,7 @@
     </div>
   </div>
 
+  <div class="settings-group" id="settingsGroup">
   <div class="setting-item">
     <div class="setting-label">
       <div class="setting-title">Direct API Clip (⚡)</div>
@@ -257,6 +274,7 @@
 
   <div class="validation-msg" id="validationMsg">
     At least one clipping option must remain enabled.
+  </div>
   </div>
 
   <div class="footer">Omnix Companion Extension</div>

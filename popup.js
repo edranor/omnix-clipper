@@ -2,6 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 document.addEventListener('DOMContentLoaded', () => {
+    const enabledToggle = document.getElementById('enabledToggle');
+    const settingsGroup = document.getElementById('settingsGroup');
     const directClipToggle = document.getElementById('directClipToggle');
     const bulkDownloadToggle = document.getElementById('bulkDownloadToggle');
     const skipWithImagesToggle = document.getElementById('skipWithImagesToggle');
@@ -57,15 +59,31 @@ document.addEventListener('DOMContentLoaded', () => {
             });
     }
 
+    function applyEnabledUi(enabled) {
+        if (settingsGroup) {
+            settingsGroup.classList.toggle('is-disabled', !enabled);
+        }
+        if (!enabled) {
+            statusDot.className = 'dot';
+            statusText.textContent = 'Omnix Clipper Paused';
+            statusDesc.textContent = 'Toggle the switch above to re-enable buttons & menus.';
+            queueControls.style.display = 'none';
+        } else {
+            refreshStatus();
+        }
+    }
+
     // Load saved settings
     chrome.storage.sync.get(
         {
+            enabled: true,
             enableDirectClip: true,
             enableBulkDownload: true,
             skipWithImages: true,
             autoAdvanceAfterClip: false,
         },
         (items) => {
+            const enabled = items.enabled !== false;
             let direct = items.enableDirectClip !== false;
             let bulk = items.enableBulkDownload !== false;
 
@@ -74,12 +92,20 @@ document.addEventListener('DOMContentLoaded', () => {
                 chrome.storage.sync.set({ enableDirectClip: true });
             }
 
+            enabledToggle.checked = enabled;
             directClipToggle.checked = direct;
             bulkDownloadToggle.checked = bulk;
             skipWithImagesToggle.checked = items.skipWithImages !== false;
             autoAdvanceToggle.checked = items.autoAdvanceAfterClip === true;
+            applyEnabledUi(enabled);
         }
     );
+
+    enabledToggle.addEventListener('change', () => {
+        const enabled = enabledToggle.checked;
+        chrome.storage.sync.set({ enabled });
+        applyEnabledUi(enabled);
+    });
 
     // Save on direct clip toggle change with validation
     directClipToggle.addEventListener('change', () => {
@@ -134,6 +160,4 @@ document.addEventListener('DOMContentLoaded', () => {
 
     prevItemBtn.addEventListener('click', () => triggerStep('prev'));
     nextItemBtn.addEventListener('click', () => triggerStep('next'));
-
-    refreshStatus();
 });

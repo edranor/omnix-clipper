@@ -9,6 +9,7 @@ function getClipperSettings() {
     return new Promise((resolve) => {
         chrome.storage.sync.get(
             {
+                enabled: true,
                 enableDirectClip: true,
                 enableBulkDownload: true,
                 skipWithImages: true,
@@ -16,6 +17,7 @@ function getClipperSettings() {
             },
             (items) => {
                 resolve({
+                    enabled: items.enabled !== false,
                     enableDirectClip: items.enableDirectClip !== false,
                     enableBulkDownload: items.enableBulkDownload !== false,
                     skipWithImages: items.skipWithImages !== false,
@@ -24,6 +26,14 @@ function getClipperSettings() {
             }
         );
     });
+}
+
+function updateExtensionBadge(enabled) {
+    if (!chrome.action) return;
+    chrome.action.setBadgeText({ text: enabled ? '' : 'OFF' });
+    if (!enabled) {
+        chrome.action.setBadgeBackgroundColor({ color: '#64748b' });
+    }
 }
 
 function extractColnectItemIdFromUrl(url) {
@@ -40,11 +50,15 @@ function extractColnectItemIdFromUrl(url) {
 }
 
 function updateContextMenus() {
-    chrome.storage.sync.get({ enableDirectClip: true, enableBulkDownload: true }, (items) => {
+    chrome.storage.sync.get({ enabled: true, enableDirectClip: true, enableBulkDownload: true }, (items) => {
+        const enabled = items.enabled !== false;
         const direct = items.enableDirectClip !== false;
         const bulk = items.enableBulkDownload !== false;
 
+        updateExtensionBadge(enabled);
+
         chrome.contextMenus.removeAll(() => {
+            if (!enabled) return;
             if (direct) {
                 chrome.contextMenus.create({
                     id: "omnix-clip-direct",
@@ -72,7 +86,12 @@ chrome.runtime.onStartup.addListener(() => {
 });
 
 chrome.storage.onChanged.addListener((changes, areaName) => {
-    if (areaName === 'sync' && (changes.enableBulkDownload !== undefined || changes.enableDirectClip !== undefined)) {
+    if (
+        areaName === 'sync' &&
+        (changes.enabled !== undefined ||
+            changes.enableBulkDownload !== undefined ||
+            changes.enableDirectClip !== undefined)
+    ) {
         updateContextMenus();
     }
 });
@@ -454,6 +473,8 @@ async function stepOmnixQueue(direction, tabId, overrideSkipWithImages) {
 if (chrome.commands && chrome.commands.onCommand) {
     chrome.commands.onCommand.addListener(async (command) => {
         if (command !== 'next-queue-item' && command !== 'prev-queue-item') return;
+        const settings = await getClipperSettings();
+        if (!settings.enabled) return;
         const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
         if (!tab?.id) return;
         const direction = command === 'prev-queue-item' ? 'prev' : 'next';

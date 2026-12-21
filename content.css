@@ -96,6 +96,12 @@ body.omnix-no-bulk-download .omnix-dl-btn {
     display: none !important;
 }
 
+body.omnix-disabled .omnix-btn-group,
+body.omnix-disabled #omnix-queue-hud,
+body.omnix-disabled #omnix-colnect-bar {
+    display: none !important;
+}
+
 #omnix-queue-hud {
     position: fixed !important;
     right: 16px !important;
