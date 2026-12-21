@@ -4,7 +4,6 @@
 const OMNIX_API_BASE = 'http://127.0.0.1:8765';
 const OMNIX_API_URL = `${OMNIX_API_BASE}/api/clip-image`;
 const pendingDownloads = new Map();
-const pendingDataDownloads = new Map();
 
 function getClipperSettings() {
     return new Promise((resolve) => {
@@ -100,44 +99,35 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
     // Only intercept downloads initiated by our extension
     if (item.byExtensionId === chrome.runtime.id) {
-        // Match data: URI downloads (which Chrome otherwise names "download.jpeg")
-        if (item.url && item.url.startsWith('data:')) {
-            if (pendingDataDownloads.has(item.url)) {
-                const forcedFilename = pendingDataDownloads.get(item.url);
-                pendingDataDownloads.delete(item.url);
-                suggest({ filename: forcedFilename, conflictAction: 'uniquify' });
-                return;
-            }
-            if (pendingDataDownloads.size > 0) {
-                const firstKey = pendingDataDownloads.keys().next().value;
-                const forcedFilename = pendingDataDownloads.get(firstKey);
-                pendingDataDownloads.delete(firstKey);
-                suggest({ filename: forcedFilename, conflictAction: 'uniquify' });
-                return;
-            }
+        // 1. Exact URL match
+        if (item.url && pendingDownloads.has(item.url)) {
+            const forcedFilename = pendingDownloads.get(item.url);
+            pendingDownloads.delete(item.url);
+            suggest({ filename: forcedFilename, conflictAction: 'uniquify' });
+            return;
         }
 
-        // Try to match the download by checking if the item URL contains the original filename
-        for (const [originalName, forcedFilename] of pendingDownloads.entries()) {
-            let matched = item.url.includes(originalName);
-            if (!matched) {
+        // 2. Match by original filename segment in URL
+        for (const [key, forcedFilename] of pendingDownloads.entries()) {
+            let matched = item.url && item.url.includes(key);
+            if (!matched && item.url) {
                 try {
-                    matched = decodeURIComponent(item.url).includes(decodeURIComponent(originalName));
+                    matched = decodeURIComponent(item.url).includes(decodeURIComponent(key));
                 } catch (e) {}
             }
-            if (!matched) {
+            if (!matched && item.url) {
                 try {
-                    matched = item.url.includes(encodeURIComponent(originalName));
+                    matched = item.url.includes(encodeURIComponent(key));
                 } catch (e) {}
             }
             if (matched) {
                 suggest({ filename: forcedFilename, conflictAction: 'uniquify' });
-                pendingDownloads.delete(originalName);
+                pendingDownloads.delete(key);
                 return;
             }
         }
-        
-        // Fallback: if redirects mangled the URL entirely, just grab the first pending filename in the queue
+
+        // 3. Fallback: if redirects mangled the URL, pop the oldest pending filename
         if (pendingDownloads.size > 0) {
             const firstKey = pendingDownloads.keys().next().value;
             const forcedFilename = pendingDownloads.get(firstKey);
@@ -229,8 +219,11 @@ async function fetchImageBlobWithFallback(primaryUrl, fallbackUrl) {
 
     let lastErr = null;
     for (const url of candidates) {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 10000);
         try {
-            const res = await fetch(url, { credentials: 'include' });
+            const res = await fetch(url, { credentials: 'include', signal: controller.signal });
+            clearTimeout(timeoutId);
             if (res.ok) {
                 const blob = await res.blob();
                 if (blob && blob.size > 0) {
@@ -239,6 +232,7 @@ async function fetchImageBlobWithFallback(primaryUrl, fallbackUrl) {
             }
             lastErr = new Error(`HTTP ${res.status} for ${url}`);
         } catch (e) {
+            clearTimeout(timeoutId);
             lastErr = e;
         }
     }
@@ -252,27 +246,21 @@ async function fallbackDownload(request, sendResponse) {
     }
 
     let filename = sanitizeDownloadFilename(request.filename, null);
-    let dataUri = null;
+    let finalUrl = downloadUrl;
 
+    // Probe highResUrl -> fallbackUrl so we download a verified HTTP(S) URL
+    // (avoiding data: URIs, which Chrome overrides to "download.jpeg").
     try {
-        const { blob } = await fetchImageBlobWithFallback(downloadUrl, request.fallbackUrl);
+        const { blob, resolvedUrl } = await fetchImageBlobWithFallback(downloadUrl, request.fallbackUrl);
         const mimeType = blob.type || 'image/jpeg';
         filename = sanitizeDownloadFilename(request.filename, mimeType);
-        const base64Data = await blobToBase64(blob);
-        dataUri = `data:${mimeType};base64,${base64Data}`;
+        finalUrl = resolvedUrl || downloadUrl;
     } catch (e) {
-        console.warn('Omnix Clipper fetch-before-download failed, falling back to direct URL:', e?.message || e);
+        console.warn('Omnix Clipper pre-download check failed, trying direct URL:', e?.message || e);
     }
 
-    const finalUrl = dataUri || downloadUrl;
-    if (dataUri) {
-        pendingDataDownloads.set(dataUri, filename);
-    } else if (downloadUrl) {
-        const urlParts = downloadUrl.split('/');
-        const originalName = urlParts[urlParts.length - 1].split('?')[0];
-        if (originalName) {
-            pendingDownloads.set(originalName, filename);
-        }
+    if (finalUrl) {
+        pendingDownloads.set(finalUrl, filename);
     }
 
     chrome.downloads.download({
@@ -282,7 +270,7 @@ async function fallbackDownload(request, sendResponse) {
         saveAs: false
     }, (downloadId) => {
         if (chrome.runtime.lastError) {
-            if (dataUri) pendingDataDownloads.delete(dataUri);
+            if (finalUrl) pendingDownloads.delete(finalUrl);
             console.error("Download failed:", chrome.runtime.lastError);
             if (sendResponse) sendResponse({ success: false, error: chrome.runtime.lastError.message });
         } else {

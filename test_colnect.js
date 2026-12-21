@@ -203,7 +203,7 @@ function makeEl({ attrs = {}, children = [], parent = null } = {}) {
 
     assert.strictEqual(response.success, true);
     assert.strictEqual(downloadedOpts.filename, 'colnect-11111-10-Cents.jpg');
-    assert.ok(downloadedOpts.url.startsWith('data:image/jpeg;base64,'));
+    assert.strictEqual(downloadedOpts.url, 'https://i.colnect.net/t/1/2/10-Cents');
 
     // 6. colnect_page.js: URL parsing & DOM scraping tests
     const pageCode = fs.readFileSync(__dirname + '/colnect_page.js', 'utf8');

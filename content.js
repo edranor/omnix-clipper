@@ -437,27 +437,42 @@ function extractImagesAndInjectButtons() {
             e.stopPropagation();
             btnClip.innerHTML = '⏳';
 
-            chrome.runtime.sendMessage({
-                action: 'clipToOmnix',
-                url: highResUrl,
-                filename: filename,
-                caption: caption
-            }, (response) => {
-                if (response && response.success) {
-                    btnClip.innerHTML = '⚡';
-                    btnClip.title = `Clipped to ${response.itemTitle || 'Omnix'}!`;
-                    onPageImageClipped(response);
-                } else {
-                    btnClip.innerHTML = '❌';
-                    const errMsg = response?.error || 'Omnix not running or item not found';
-                    btnClip.title = errMsg;
-                    console.error('Omnix Clip error:', errMsg);
-                }
+            const resetClipBtn = () => {
                 setTimeout(() => {
                     btnClip.innerHTML = LIGHTNING_SVG;
                     btnClip.title = 'Clip directly into Omnix';
                 }, 2500);
-            });
+            };
+
+            try {
+                chrome.runtime.sendMessage({
+                    action: 'clipToOmnix',
+                    url: highResUrl,
+                    filename: filename,
+                    caption: caption
+                }, (response) => {
+                    if (chrome.runtime.lastError) {
+                        btnClip.innerHTML = '❌';
+                        btnClip.title = 'Extension reloaded — please refresh this page';
+                        console.error('Omnix Clip error:', chrome.runtime.lastError.message);
+                    } else if (response && response.success) {
+                        btnClip.innerHTML = '⚡';
+                        btnClip.title = `Clipped to ${response.itemTitle || 'Omnix'}!`;
+                        onPageImageClipped(response);
+                    } else {
+                        btnClip.innerHTML = '❌';
+                        const errMsg = response?.error || 'Omnix not running or item not found';
+                        btnClip.title = errMsg;
+                        console.error('Omnix Clip error:', errMsg);
+                    }
+                    resetClipBtn();
+                });
+            } catch (err) {
+                btnClip.innerHTML = '❌';
+                btnClip.title = 'Extension reloaded — please refresh this page';
+                console.error('Omnix Clip error:', err);
+                resetClipBtn();
+            }
         };
 
         // 2. Download to disk for bulk import (Download arrow)
@@ -471,26 +486,41 @@ function extractImagesAndInjectButtons() {
             e.stopPropagation();
             btnDl.innerHTML = '⏳';
 
-            chrome.runtime.sendMessage({
-                action: 'downloadImage',
-                url: highResUrl,
-                fallbackUrl: fallbackUrl || src,
-                filename: filename
-            }, (response) => {
-                if (response && response.success) {
-                    btnDl.innerHTML = '✅';
-                    btnDl.title = `Downloaded: ${filename}`;
-                } else {
-                    btnDl.innerHTML = '❌';
-                    const errMsg = response?.error || 'Download failed';
-                    btnDl.title = errMsg;
-                    console.error('Omnix download error:', errMsg);
-                }
+            const resetDlBtn = () => {
                 setTimeout(() => {
                     btnDl.innerHTML = '📥';
                     btnDl.title = `Download for bulk import (${filename})`;
                 }, 2500);
-            });
+            };
+
+            try {
+                chrome.runtime.sendMessage({
+                    action: 'downloadImage',
+                    url: highResUrl,
+                    fallbackUrl: fallbackUrl || src,
+                    filename: filename
+                }, (response) => {
+                    if (chrome.runtime.lastError) {
+                        btnDl.innerHTML = '❌';
+                        btnDl.title = 'Extension reloaded — please refresh this page';
+                        console.error('Omnix download error:', chrome.runtime.lastError.message);
+                    } else if (response && response.success) {
+                        btnDl.innerHTML = '✅';
+                        btnDl.title = `Downloaded: ${filename}`;
+                    } else {
+                        btnDl.innerHTML = '❌';
+                        const errMsg = response?.error || 'Download failed';
+                        btnDl.title = errMsg;
+                        console.error('Omnix download error:', errMsg);
+                    }
+                    resetDlBtn();
+                });
+            } catch (err) {
+                btnDl.innerHTML = '❌';
+                btnDl.title = 'Extension reloaded — please refresh this page';
+                console.error('Omnix download error:', err);
+                resetDlBtn();
+            }
         };
 
         // 3. Next item in Omnix queue (shown only when queue is active)
