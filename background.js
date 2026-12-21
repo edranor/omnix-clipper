@@ -4,6 +4,7 @@
 const OMNIX_API_BASE = 'http://127.0.0.1:8765';
 const OMNIX_API_URL = `${OMNIX_API_BASE}/api/clip-image`;
 const pendingDownloads = new Map();
+const pendingDataDownloads = new Map();
 
 function getClipperSettings() {
     return new Promise((resolve) => {
@@ -99,6 +100,23 @@ chrome.storage.onChanged.addListener((changes, areaName) => {
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
     // Only intercept downloads initiated by our extension
     if (item.byExtensionId === chrome.runtime.id) {
+        // Match data: URI downloads (which Chrome otherwise names "download.jpeg")
+        if (item.url && item.url.startsWith('data:')) {
+            if (pendingDataDownloads.has(item.url)) {
+                const forcedFilename = pendingDataDownloads.get(item.url);
+                pendingDataDownloads.delete(item.url);
+                suggest({ filename: forcedFilename, conflictAction: 'uniquify' });
+                return;
+            }
+            if (pendingDataDownloads.size > 0) {
+                const firstKey = pendingDataDownloads.keys().next().value;
+                const forcedFilename = pendingDataDownloads.get(firstKey);
+                pendingDataDownloads.delete(firstKey);
+                suggest({ filename: forcedFilename, conflictAction: 'uniquify' });
+                return;
+            }
+        }
+
         // Try to match the download by checking if the item URL contains the original filename
         for (const [originalName, forcedFilename] of pendingDownloads.entries()) {
             let matched = item.url.includes(originalName);
@@ -247,7 +265,9 @@ async function fallbackDownload(request, sendResponse) {
     }
 
     const finalUrl = dataUri || downloadUrl;
-    if (!dataUri && downloadUrl) {
+    if (dataUri) {
+        pendingDataDownloads.set(dataUri, filename);
+    } else if (downloadUrl) {
         const urlParts = downloadUrl.split('/');
         const originalName = urlParts[urlParts.length - 1].split('?')[0];
         if (originalName) {
@@ -262,6 +282,7 @@ async function fallbackDownload(request, sendResponse) {
         saveAs: false
     }, (downloadId) => {
         if (chrome.runtime.lastError) {
+            if (dataUri) pendingDataDownloads.delete(dataUri);
             console.error("Download failed:", chrome.runtime.lastError);
             if (sendResponse) sendResponse({ success: false, error: chrome.runtime.lastError.message });
         } else {
