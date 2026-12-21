@@ -394,8 +394,24 @@ function extractImagesAndInjectButtons() {
         const btnGroup = document.createElement('div');
         btnGroup.className = 'omnix-btn-group';
 
+        // 0. Previous item in Omnix queue (shown only when queue is active)
+        const btnPrev = document.createElement('button');
+        btnPrev.type = 'button';
+        btnPrev.innerHTML = '◀';
+        btnPrev.className = 'omnix-action-btn omnix-queue-btn omnix-prev-btn';
+        btnPrev.title = 'Previous Omnix item (Alt+P)';
+        btnPrev.onclick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (document.body.classList.contains('omnix-no-prev') || document.body.classList.contains('omnix-queue-stepping')) {
+                return;
+            }
+            triggerHudStep('prev');
+        };
+
         // 1. Direct clip to Omnix (Lightning bolt)
         const btnClip = document.createElement('button');
+        btnClip.type = 'button';
         btnClip.innerHTML = LIGHTNING_SVG;
         btnClip.className = 'omnix-action-btn omnix-clip-btn';
         btnClip.title = `Clip directly into Omnix`;
@@ -429,6 +445,7 @@ function extractImagesAndInjectButtons() {
 
         // 2. Download to disk for bulk import (Download arrow)
         const btnDl = document.createElement('button');
+        btnDl.type = 'button';
         btnDl.innerHTML = '📥';
         btnDl.className = 'omnix-action-btn omnix-dl-btn';
         btnDl.title = `Download for bulk import (${filename})`;
@@ -459,8 +476,25 @@ function extractImagesAndInjectButtons() {
             });
         };
 
+        // 3. Next item in Omnix queue (shown only when queue is active)
+        const btnNext = document.createElement('button');
+        btnNext.type = 'button';
+        btnNext.innerHTML = '▶';
+        btnNext.className = 'omnix-action-btn omnix-queue-btn omnix-next-btn';
+        btnNext.title = 'Next Omnix item (Alt+N)';
+        btnNext.onclick = (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (document.body.classList.contains('omnix-no-next') || document.body.classList.contains('omnix-queue-stepping')) {
+                return;
+            }
+            triggerHudStep('next');
+        };
+
+        btnGroup.appendChild(btnPrev);
         btnGroup.appendChild(btnClip);
         btnGroup.appendChild(btnDl);
+        btnGroup.appendChild(btnNext);
         document.body.appendChild(btnGroup);
 
         const updatePosition = () => {
@@ -513,19 +547,34 @@ let omnixQueueDismissed = false;
 let omnixPageClipCount = 0;
 let omnixLastQueueState = null;
 
-function shouldShowQueueHud(status) {
-    if (omnixQueueDismissed || !status || status.status !== 'ok') return false;
+function isQueueEligiblePage(status) {
+    if (!status || status.status !== 'ok') return false;
     if (!status.queueTotal || status.queueTotal <= 1) return false;
     const host = window.location.hostname.toLowerCase();
-    if (host.includes('colnect') || host.includes('numista') || host.includes('ebay')) {
-        return true;
+    const href = window.location.href;
+    const pathname = window.location.pathname || '';
+
+    // Colnect: only show queue navigation on single-item pages (not /list/ pages)
+    if (host.includes('colnect')) {
+        return Boolean(extractColnectItemIdFromUrl(href));
     }
+    // eBay: only show on single listing pages (/itm/...)
+    if (host.includes('ebay')) {
+        return /\/itm\//i.test(pathname);
+    }
+    // Numista: only show on single item pages (/catalogue/pieces|exonumia|note...)
+    if (host.includes('numista')) {
+        return /\/catalogue\/(?:pieces|exonumia|note)\d+/i.test(pathname);
+    }
+    // Other sites: only show when viewing the active item's exact externalUrl page
     const extUrl = status.activeItem?.externalUrl;
     if (extUrl) {
         try {
-            const extHost = new URL(extUrl).hostname.toLowerCase().replace(/^www\./, '');
-            const curHost = host.replace(/^www\./, '');
-            if (extHost === curHost || curHost.endsWith('.' + extHost) || extHost.endsWith('.' + curHost)) {
+            const extParsed = new URL(extUrl);
+            const curParsed = new URL(href);
+            const extHost = extParsed.hostname.toLowerCase().replace(/^www\./, '');
+            const curHost = curParsed.hostname.toLowerCase().replace(/^www\./, '');
+            if (extHost === curHost && extParsed.pathname === curParsed.pathname) {
                 return true;
             }
         } catch (e) {}
@@ -533,8 +582,22 @@ function shouldShowQueueHud(status) {
     return false;
 }
 
+function shouldShowQueueHud(status) {
+    if (omnixQueueDismissed) return false;
+    return isQueueEligiblePage(status);
+}
+
+function syncQueueBodyClasses(status) {
+    if (!document.body) return;
+    const hasQueue = isQueueEligiblePage(status);
+    document.body.classList.toggle('omnix-has-queue', hasQueue);
+    document.body.classList.toggle('omnix-no-prev', !hasQueue || !status.hasPrev);
+    document.body.classList.toggle('omnix-no-next', !hasQueue || !status.hasNext);
+}
+
 function renderQueueHud(status) {
     omnixLastQueueState = status;
+    syncQueueBodyClasses(status);
     const existing = document.getElementById('omnix-queue-hud');
     if (!shouldShowQueueHud(status)) {
         if (existing) existing.remove();
@@ -587,8 +650,10 @@ function triggerHudStep(direction) {
     const nextBtn = document.getElementById('omnix-hud-next');
     if (prevBtn) prevBtn.disabled = true;
     if (nextBtn) nextBtn.disabled = true;
+    if (document.body) document.body.classList.add('omnix-queue-stepping');
 
     chrome.runtime.sendMessage({ action: 'stepQueue', direction }, (res) => {
+        if (document.body) document.body.classList.remove('omnix-queue-stepping');
         if (res && res.endOfQueue) {
             const labelEl = document.getElementById('omnix-hud-label');
             if (labelEl) {
@@ -600,6 +665,10 @@ function triggerHudStep(direction) {
             }
             if (prevBtn) prevBtn.disabled = !res.hasPrev;
             if (nextBtn) nextBtn.disabled = !res.hasNext;
+            if (document.body) {
+                document.body.classList.toggle('omnix-no-prev', !res.hasPrev);
+                document.body.classList.toggle('omnix-no-next', !res.hasNext);
+            }
         } else if (!res || !res.success) {
             refreshQueueHud();
         }
@@ -628,7 +697,6 @@ function onPageImageClipped(response) {
 }
 
 function refreshQueueHud() {
-    if (omnixQueueDismissed) return;
     if (typeof chrome === 'undefined' || !chrome.runtime || !chrome.runtime.sendMessage) return;
     chrome.runtime.sendMessage({ action: 'getQueueStatus' }, (status) => {
         if (chrome.runtime.lastError) return;

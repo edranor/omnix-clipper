@@ -65,6 +65,29 @@
     background-color: #0b6848;
 }
 
+.omnix-queue-btn {
+    display: none !important;
+    background-color: rgba(15, 23, 42, 0.9);
+    color: #f8fafc;
+    font-size: 13px;
+}
+
+.omnix-queue-btn:hover {
+    background-color: #334155;
+}
+
+body.omnix-has-queue .omnix-queue-btn {
+    display: flex !important;
+}
+
+body.omnix-no-prev .omnix-prev-btn,
+body.omnix-no-next .omnix-next-btn,
+body.omnix-queue-stepping .omnix-queue-btn {
+    opacity: 0.4 !important;
+    cursor: default !important;
+    pointer-events: none !important;
+}
+
 body.omnix-no-direct-clip .omnix-clip-btn {
     display: none !important;
 }
